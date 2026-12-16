@@ -1,0 +1,2110 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leerchat</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --primary-light: #f0fdfa;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --error: #ef4444;
+      --radius: 14px;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -6px rgba(15, 23, 42, 0.04);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+    .container { width: 100%; max-width: 740px; background: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; transition: max-width 0.25s ease; }
+    .container.wide { max-width: 1100px; }
+    .header { background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); color: white; padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .header h1 { font-size: 1.35rem; font-weight: 700; }
+    .header p { font-size: 0.88rem; opacity: 0.92; margin-top: 3px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .user-badge { display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.18); padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500; }
+    .header-btn { background: rgba(255, 255, 255, 0.25); border: none; color: white; padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 0.8rem; font-weight: 600; transition: background 0.2s; }
+    .header-btn:hover { background: rgba(255, 255, 255, 0.4); }
+    .content { padding: 26px; }
+    .hidden { display: none !important; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-in { animation: fadeIn 0.25s ease-out forwards; }
+    .login-box { max-width: 390px; margin: 18px auto; text-align: center; }
+    .login-box h2 { font-size: 1.3rem; margin-bottom: 8px; }
+    .login-box p { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 22px; }
+    .input-group { text-align: left; margin-bottom: 14px; }
+    .input-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+    .input-group input { width: 100%; padding: 12px 14px; font-size: 1.05rem; border: 2px solid var(--border); border-radius: 10px; outline: none; transition: border-color 0.2s; }
+    .input-group input:focus { border-color: var(--primary); }
+    .error-msg { color: var(--error); font-size: 0.85rem; margin-top: 6px; min-height: 20px; text-align: left; }
+    .btn-primary { width: 100%; padding: 13px 20px; background: var(--primary); color: white; border: none; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { background: #cbd5e1; cursor: not-allowed; }
+    .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .welcome-banner { background: var(--primary-light); color: var(--primary); padding: 12px 16px; border-radius: 10px; font-weight: 600; margin-bottom: 22px; font-size: 0.95rem; }
+    .step-section { margin-bottom: 22px; }
+    .step-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+    .step-title { font-size: 0.95rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .step-number { background: var(--primary-light); color: var(--primary); width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; }
+    .options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+    .option-card { border: 2px solid var(--border); background: white; border-radius: 10px; padding: 13px 12px; cursor: pointer; text-align: center; font-weight: 600; font-size: 0.93rem; color: var(--text); transition: all 0.15s ease; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .option-card:hover { border-color: #5eead4; background: #f8fffe; }
+    .option-card.selected { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+    .option-sub { font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
+    .option-card.selected .option-sub { color: var(--primary); opacity: 0.85; }
+    .settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+    @media (max-width: 540px) { .settings-row { grid-template-columns: 1fr; } }
+    .select-group { margin-bottom: 16px; }
+    .settings-row .select-group { margin-bottom: 0; }
+    .select-group label { display: block; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+    .select-group select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--border); font-size: 0.95rem; font-weight: 600; background: white; outline: none; }
+    .chat-topbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+    .chat-context { font-size: 0.85rem; color: var(--text-muted); }
+    .chat-context strong { color: var(--text); display: block; font-size: 0.95rem; }
+    .chat-messages {
+      height: 410px;
+      overflow-y: auto;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 12px;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      user-select: none;
+    }
+    .msg { max-width: 85%; padding: 11px 15px; border-radius: 14px; font-size: 0.95rem; line-height: 1.5; word-wrap: break-word; }
+    .msg-ai { align-self: flex-start; background: white; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg-user { align-self: flex-end; background: var(--primary); color: white; border-bottom-right-radius: 4px; }
+    .msg-typing { align-self: flex-start; background: #e2e8f0; color: var(--text-muted); font-style: italic; font-size: 0.85rem; padding: 8px 14px; border-radius: 12px; }
+    .chat-img { display: block; max-width: 100%; border-radius: 10px; margin: 10px 0 4px; border: 1px solid var(--border); background: #ffffff; }
+    .special-chars { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+    .special-chars span { font-size: 0.78rem; color: var(--text-muted); margin-right: 4px; }
+    .char-btn { background: #f1f5f9; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+    .char-btn:hover { background: var(--primary-light); border-color: #5eead4; color: var(--primary); }
+    .chat-input-row { display: flex; gap: 8px; }
+    .chat-input-row input { flex: 1; padding: 12px 14px; border: 2px solid var(--border); border-radius: 10px; font-size: 1rem; outline: none; }
+    .chat-input-row input:focus { border-color: var(--primary); }
+    .chat-input-row button { padding: 12px 20px; background: var(--primary); color: white; border: none; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    .chat-input-row button:disabled { background: #cbd5e1; cursor: not-allowed; }
+    .round-finished-bar { background: #dcfce7; border: 1px solid #86efac; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; font-weight: 600; color: #166534; }
+    .dash-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    .dash-topbar h2 { font-size: 1.25rem; }
+    .dash-meta { font-size: 0.82rem; color: var(--text-muted); }
+    .live-pill { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .dash-filter-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+    .filter-row { margin-bottom: 14px; }
+    .filter-row:last-child { margin-bottom: 0; }
+    .filter-label { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill-btn { background: white; border: 1.5px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 0.88rem; font-weight: 600; cursor: pointer; color: var(--text); transition: all 0.15s; }
+    .pill-btn:hover { border-color: #5eead4; background: #f8fffe; }
+    .pill-btn.active { background: var(--primary); border-color: var(--primary); color: white; }
+    .filter-hint { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .kpi-value { font-size: 1.35rem; font-weight: 800; color: var(--text); }
+    .kpi-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; }
+    .analysis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+    @media (max-width: 700px) { .analysis-grid { grid-template-columns: 1fr; } }
+    .panel-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .panel-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .bar-item { margin-bottom: 12px; }
+    .bar-item:last-child { margin-bottom: 0; }
+    .bar-label-row { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; gap: 8px; }
+    .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #0f766e, #14b8a6); border-radius: 999px; }
+    .attention-item { padding: 8px 10px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); font-size: 0.84rem; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .attention-item:last-child { margin-bottom: 0; }
+    .attention-missing-box { padding: 9px 11px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 0.84rem; margin-top: 8px; line-height: 1.5; }
+    .table-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+    .search-input { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.88rem; outline: none; min-width: 210px; }
+    .search-input:focus { border-color: var(--primary); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left; }
+    th { background: #f8fafc; color: var(--text-muted); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fffe; }
+    .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .dot-online { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
+    .dot-today { background: #eab308; }
+    .dot-offline { background: #cbd5e1; }
+    .student-link { background: none; border: none; color: var(--primary); font-weight: 700; font-size: 0.88rem; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: rgba(15, 118, 110, 0.35); padding: 0; }
+    .student-link:hover { color: var(--primary-hover); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+    .badge-good { background: #dcfce7; color: #166534; }
+    .badge-mid { background: #fef3c7; color: #92400e; }
+    .badge-low { background: #fee2e2; color: #991b1b; }
+    .badge-neutral { background: #f1f5f9; color: #475569; }
+    .session-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: 0.87rem; }
+    .session-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .session-detail-line { color: var(--text); margin-top: 4px; line-height: 1.45; }
+    .empty-note { color: var(--text-muted); font-size: 0.88rem; padding: 12px 0; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <div id="mainContainer" class="container">
+    <div class="header">
+      <div>
+        <h1 id="headerTitle">Leerchat</h1>
+        <p id="headerSubtitle">Oefen woordjes en grammatica met je persoonlijke AI-docent</p>
+      </div>
+      <div id="userBadge" class="header-actions hidden">
+        <div class="user-badge"><span id="displayUserInfo"></span></div>
+        <button id="switchModeBtn" class="header-btn hidden" type="button"></button>
+        <button id="logoutBtn" class="header-btn" type="button">Uitloggen</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- 1. INLOGSCHERM -->
+      <div id="loginView" class="login-box">
+        <h2>Welkom!</h2>
+        <p id="loginSchoolHint">Vul jouw persoonlijke inlogcode in om te beginnen.</p>
+        <form id="loginForm">
+          <div class="input-group">
+            <label for="studentCode">Inlogcode</label>
+            <input type="text" id="studentCode" placeholder="Vul je code in..." autocomplete="off" required />
+            <div id="loginError" class="error-msg"></div>
+          </div>
+          <button id="loginSubmitBtn" type="submit" class="btn-primary">Inloggen</button>
+        </form>
+      </div>
+
+      <!-- 2. LEERLING KEUZEMENU -->
+      <div id="menuView" class="hidden">
+        <div id="welcomeBanner" class="welcome-banner"></div>
+        <div id="menuError" class="error-msg hidden"></div>
+
+        <div id="stepVak" class="step-section">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">1</span> Welk vak wil je oefenen?</div>
+          </div>
+          <div id="vakOptions" class="options-grid"></div>
+        </div>
+
+        <div id="stepJaar" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">2</span> In welk leerjaar zit je?</div>
+          </div>
+          <div id="jaarOptions" class="options-grid"></div>
+        </div>
+
+        <div id="stepPeriode" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">3</span> Welke periode wil je oefenen?</div>
+          </div>
+          <div id="periodeOptions" class="options-grid"></div>
+        </div>
+
+        <div id="stepOnderdeel" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">4</span> Wat wil je oefenen?</div>
+          </div>
+          <div id="onderdeelOptions" class="options-grid"></div>
+        </div>
+
+        <div id="stepWoordjes" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">5</span> Kies één of meerdere hoofdstukken</div>
+            <button id="selectAllChaptersBtn" class="btn-secondary" type="button">Alles selecteren</button>
+          </div>
+          <div id="hoofdstukOptions" class="options-grid" style="margin-bottom: 20px;"></div>
+
+          <div id="woordjesSettings" class="hidden fade-in">
+            <div class="settings-row">
+              <div class="select-group">
+                <label for="richtingSelect">Overhoorrichting</label>
+                <select id="richtingSelect"></select>
+              </div>
+              <div class="select-group">
+                <label for="aantalWoordenSelect">Aantal woordjes</label>
+                <select id="aantalWoordenSelect">
+                  <option value="10">10 woordjes (snelle ronde)</option>
+                  <option value="20">20 woordjes</option>
+                  <option value="0">Alle gekozen woordjes</option>
+                </select>
+              </div>
+            </div>
+            <button id="startWoordjesBtn" class="btn-primary" type="button">Start AI Woordjestrainer &rarr;</button>
+            <div id="startWoordjesError" class="error-msg"></div>
+          </div>
+        </div>
+
+        <div id="stepGrammatica" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">5</span> Kies één of meerdere grammatica-onderwerpen</div>
+            <button id="selectAllTopicsBtn" class="btn-secondary" type="button">Alles selecteren</button>
+          </div>
+          <div id="onderwerpOptions" class="options-grid" style="margin-bottom: 20px;"></div>
+
+          <div id="grammaticaSettings" class="hidden fade-in">
+            <div class="select-group">
+              <label for="aantalVragenSelect">Aantal opgaven</label>
+              <select id="aantalVragenSelect">
+                <option value="5">5 vragen (kort rondje)</option>
+                <option value="10" selected>10 vragen</option>
+                <option value="0">Alle vragen uit de lijst</option>
+              </select>
+            </div>
+            <button id="startGrammaticaBtn" class="btn-primary" type="button">Start AI Grammaticatrainer &rarr;</button>
+            <div id="startGrammaticaError" class="error-msg"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. INGEBOUWDE AI-OEFENCHAT -->
+      <div id="chatView" class="hidden fade-in">
+        <div class="chat-topbar">
+          <div class="chat-context">
+            <strong id="chatTitle"></strong>
+            <span id="chatSubtitle"></span>
+          </div>
+          <button id="backToMenuBtn" class="btn-secondary" type="button">&larr; Iets anders kiezen</button>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div id="roundFinishedBar" class="round-finished-bar hidden fade-in">
+          <span>&#10003; Oefening afgerond! Je resultaat is opgeslagen.</span>
+          <button id="finishedNewBtn" class="btn-secondary" type="button" style="background:white;">Kies een nieuwe oefening &rarr;</button>
+        </div>
+
+        <div id="specialCharsBar" class="special-chars hidden"><span>Speciale tekens:</span></div>
+
+        <form id="chatForm" class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="Typ hier zelf je antwoord..." autocomplete="off" required />
+          <button id="chatSendBtn" type="submit">Verstuur</button>
+        </form>
+        <div id="chatError" class="error-msg"></div>
+      </div>
+
+      <!-- 4. DOCENT-DASHBOARD -->
+      <div id="dashboardView" class="hidden fade-in">
+        <div class="dash-topbar">
+          <div>
+            <h2>Docent-dashboard</h2>
+            <div id="dashLastUpdated" class="dash-meta">Gegevens laden...</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="live-pill"><span class="status-dot dot-online" style="margin:0"></span> Live (elke 15s)</span>
+            <button id="refreshDashBtn" class="btn-secondary" type="button">&#128260; Nu verversen</button>
+          </div>
+        </div>
+
+        <div id="dashError" class="error-msg hidden"></div>
+
+        <div class="dash-filter-box">
+          <div id="dashVakRow" class="filter-row hidden">
+            <div class="filter-label">Vak</div>
+            <div id="dashVakPills" class="pill-group"></div>
+          </div>
+          <div class="filter-row">
+            <div class="filter-label">1. Kies klas</div>
+            <div id="dashKlasPills" class="pill-group"></div>
+          </div>
+          <div id="dashOnderdeelRow" class="filter-row hidden">
+            <div class="filter-label">2. Kies onderdeel</div>
+            <div id="dashOnderdeelPills" class="pill-group"></div>
+          </div>
+          <div id="dashPeriodeRow" class="filter-row hidden">
+            <div id="dashPeriodeLabel" class="filter-label">3. Kies periode</div>
+            <div id="dashPeriodePills" class="pill-group"></div>
+          </div>
+          <div id="dashOnderwerpRow" class="filter-row hidden">
+            <div id="dashOnderwerpLabel" class="filter-label">4. Zoom in op onderwerp</div>
+            <div id="dashOnderwerpPills" class="pill-group"></div>
+          </div>
+        </div>
+
+        <div id="dashSummarySection" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Gemaakt door klas</div>
+              <div id="kpiMade" class="kpi-value">-</div>
+              <div id="kpiMadeSub" class="kpi-sub"></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Gemiddelde score</div>
+              <div id="kpiScore" class="kpi-value">-</div>
+              <div id="kpiScoreSub" class="kpi-sub"></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Gemiddelde tijd</div>
+              <div id="kpiTime" class="kpi-value">-</div>
+              <div class="kpi-sub">per afgeronde ronde</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Klas-groei (1e &rarr; laatste)</div>
+              <div id="kpiGrowth" class="kpi-value">-</div>
+              <div id="kpiGrowthSub" class="kpi-sub"></div>
+            </div>
+          </div>
+
+          <div class="analysis-grid">
+            <div class="panel-card">
+              <div id="dashLeftPanelTitle" class="panel-title">Wat vinden leerlingen moeilijk?</div>
+              <div id="dashLeftPanelBody"></div>
+            </div>
+            <div class="panel-card">
+              <div class="panel-title">Direct aandacht nodig in deze klas</div>
+              <div id="dashAttentionList"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-title">
+              <span>Leerlingenoverzicht</span>
+              <span class="dash-meta">🟢 Nu actief (&le;3m) &nbsp;|&nbsp; 🟡 Vandaag &nbsp;|&nbsp; ⚪ Eerder</span>
+            </div>
+
+            <div class="table-toolbar">
+              <div id="dashTableFilterPills" class="pill-group">
+                <button class="pill-btn active" data-filter="all" type="button">Iedereen</button>
+                <button class="pill-btn" data-filter="missing" type="button">Nog niet gemaakt</button>
+                <button class="pill-btn" data-filter="attention" type="button">Opvallend (&lt;6 of vaak weggeklikt)</button>
+              </div>
+              <input id="dashSearchInput" class="search-input" type="text" placeholder="Zoek leerling op naam..." />
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Leerling</th>
+                    <th>Status &amp; activiteit</th>
+                    <th>Pogingen</th>
+                    <th>Score (1e &rarr; Laatste)</th>
+                    <th>Groei</th>
+                    <th>Gem. tijd</th>
+                    <th>Weggeklikt</th>
+                    <th id="dashLastColHeader">Vastgelopen bij</th>
+                  </tr>
+                </thead>
+                <tbody id="dashStudentTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. INDIVIDUEEL LEERLING-PROFIEL -->
+      <div id="studentDetailView" class="hidden fade-in">
+        <div class="dash-topbar">
+          <div>
+            <h2 id="detailStudentName">Leerlingprofiel</h2>
+            <div id="detailStudentMeta" class="dash-meta"></div>
+          </div>
+          <button id="backToDashBtn" class="btn-secondary" type="button">&larr; Terug naar klasoverzicht</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Afgeronde rondes</div>
+            <div id="detailTotalRuns" class="kpi-value">-</div>
+            <div id="detailLogins" class="kpi-sub"></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Gemiddelde score</div>
+            <div id="detailAvgScore" class="kpi-value">-</div>
+            <div class="kpi-sub">over alle onderwerpen</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Totale oefentijd</div>
+            <div id="detailTotalTime" class="kpi-value">-</div>
+            <div class="kpi-sub">afgeronde rondes</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Keer weggeklikt</div>
+            <div id="detailTotalLeaves" class="kpi-value">-</div>
+            <div class="kpi-sub">totaal over alle rondes</div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom: 18px;">
+          <div class="panel-title">Overzicht per onderwerp (rapportkaart)</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Onderdeel</th>
+                  <th>Onderwerp / Hoofdstuk</th>
+                  <th>Pogingen</th>
+                  <th>1e &rarr; Laatste score</th>
+                  <th>Groei</th>
+                  <th>Gem. tijd</th>
+                  <th>Meest lastig</th>
+                </tr>
+              </thead>
+              <tbody id="detailTopicsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">Alle afgeronde sessies &amp; gemaakte fouten</div>
+          <div id="detailSessionsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // AUTOMATISCHE SCHOOL-HERKENNING UIT URL (bijv. leerchat.nl/dns -> "dns")
+    // =========================================================================
+    const pathParts = window.location.pathname.split("/").filter(Boolean);
+    const SCHOOL_SLUG = (pathParts[0] || "dns").toLowerCase();
+
+    const SPECIAL_CHARS = {
+      spaans: ["á", "é", "í", "ó", "ú", "ü", "ñ", "¿", "¡"],
+      duits: ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"],
+      frans: ["é", "è", "ê", "ë", "à", "â", "ç", "î", "ï", "ô", "ù", "û"]
+    };
+
+    const VAK_ICONS = { spaans: "🇪🇸", duits: "🇩🇪", engels: "🇬🇧", frans: "🇫🇷" };
+
+    const SKEY = (k) => `leerchat_${SCHOOL_SLUG}_${k}`;
+
+    const state = {
+      schoolNaam: "Leerchat",
+      storageBaseUrl: "",
+      code: sessionStorage.getItem(SKEY("code")) || null,
+      naam: sessionStorage.getItem(SKEY("naam")) || null,
+      rol: sessionStorage.getItem(SKEY("rol")) || "Leerling",
+      klas: sessionStorage.getItem(SKEY("klas")) || "",
+      menu: null,
+
+      selectedVak: null,
+      selectedJaar: null,
+      selectedPeriode: null,
+      selectedOnderdeel: null,
+      selectedHoofdstukken: [],
+      selectedOnderwerpen: [],
+
+      chatMode: "woordjes",
+      chatWords: [],
+      chatRichting: "NL-DOEL",
+      chatQuestions: [],
+      chatStepPlans: [],
+      chatHistory: [],
+      chatStartTime: 0,
+      leaveCount: 0,
+      lastLeaveTimestamp: 0,
+      isRoundFinished: false,
+      isAiBusy: false,
+
+      dashData: null,
+      dashVak: null,
+      dashKlas: null,
+      dashOnderdeel: null,
+      dashPeriode: null,
+      dashOnderwerp: null,
+      dashPeriodTopicSet: new Set(),
+      dashTableFilter: "all",
+      dashSearch: "",
+      currentDetailCode: null,
+      dashTimer: null,
+      isDashFetching: false
+    };
+
+    const mainContainer = document.getElementById("mainContainer");
+    const headerTitle = document.getElementById("headerTitle");
+    const headerSubtitle = document.getElementById("headerSubtitle");
+    const userBadge = document.getElementById("userBadge");
+    const displayUserInfo = document.getElementById("displayUserInfo");
+    const switchModeBtn = document.getElementById("switchModeBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    const loginView = document.getElementById("loginView");
+    const loginSchoolHint = document.getElementById("loginSchoolHint");
+    const menuView = document.getElementById("menuView");
+    const chatView = document.getElementById("chatView");
+    const dashboardView = document.getElementById("dashboardView");
+    const studentDetailView = document.getElementById("studentDetailView");
+
+    const loginForm = document.getElementById("loginForm");
+    const studentCodeInput = document.getElementById("studentCode");
+    const loginSubmitBtn = document.getElementById("loginSubmitBtn");
+    const loginError = document.getElementById("loginError");
+
+    const welcomeBanner = document.getElementById("welcomeBanner");
+    const menuError = document.getElementById("menuError");
+    const stepJaar = document.getElementById("stepJaar");
+    const stepPeriode = document.getElementById("stepPeriode");
+    const stepOnderdeel = document.getElementById("stepOnderdeel");
+    const stepWoordjes = document.getElementById("stepWoordjes");
+    const stepGrammatica = document.getElementById("stepGrammatica");
+
+    const vakOptionsEl = document.getElementById("vakOptions");
+    const jaarOptionsEl = document.getElementById("jaarOptions");
+    const periodeOptionsEl = document.getElementById("periodeOptions");
+    const onderdeelOptionsEl = document.getElementById("onderdeelOptions");
+    const hoofdstukOptionsEl = document.getElementById("hoofdstukOptions");
+    const onderwerpOptionsEl = document.getElementById("onderwerpOptions");
+
+    const selectAllChaptersBtn = document.getElementById("selectAllChaptersBtn");
+    const selectAllTopicsBtn = document.getElementById("selectAllTopicsBtn");
+
+    const woordjesSettings = document.getElementById("woordjesSettings");
+    const richtingSelect = document.getElementById("richtingSelect");
+    const aantalWoordenSelect = document.getElementById("aantalWoordenSelect");
+    const startWoordjesBtn = document.getElementById("startWoordjesBtn");
+    const startWoordjesError = document.getElementById("startWoordjesError");
+
+    const grammaticaSettings = document.getElementById("grammaticaSettings");
+    const aantalVragenSelect = document.getElementById("aantalVragenSelect");
+    const startGrammaticaBtn = document.getElementById("startGrammaticaBtn");
+    const startGrammaticaError = document.getElementById("startGrammaticaError");
+
+    const chatTitle = document.getElementById("chatTitle");
+    const chatSubtitle = document.getElementById("chatSubtitle");
+    const backToMenuBtn = document.getElementById("backToMenuBtn");
+    const chatMessages = document.getElementById("chatMessages");
+    const roundFinishedBar = document.getElementById("roundFinishedBar");
+    const finishedNewBtn = document.getElementById("finishedNewBtn");
+    const specialCharsBar = document.getElementById("specialCharsBar");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const chatSendBtn = document.getElementById("chatSendBtn");
+    const chatError = document.getElementById("chatError");
+
+    const dashLastUpdated = document.getElementById("dashLastUpdated");
+    const refreshDashBtn = document.getElementById("refreshDashBtn");
+    const dashError = document.getElementById("dashError");
+    const dashVakRow = document.getElementById("dashVakRow");
+    const dashVakPills = document.getElementById("dashVakPills");
+    const dashKlasPills = document.getElementById("dashKlasPills");
+    const dashOnderdeelRow = document.getElementById("dashOnderdeelRow");
+    const dashOnderdeelPills = document.getElementById("dashOnderdeelPills");
+    const dashPeriodeRow = document.getElementById("dashPeriodeRow");
+    const dashPeriodeLabel = document.getElementById("dashPeriodeLabel");
+    const dashPeriodePills = document.getElementById("dashPeriodePills");
+    const dashOnderwerpRow = document.getElementById("dashOnderwerpRow");
+    const dashOnderwerpLabel = document.getElementById("dashOnderwerpLabel");
+    const dashOnderwerpPills = document.getElementById("dashOnderwerpPills");
+    const dashSummarySection = document.getElementById("dashSummarySection");
+
+    const kpiMade = document.getElementById("kpiMade");
+    const kpiMadeSub = document.getElementById("kpiMadeSub");
+    const kpiScore = document.getElementById("kpiScore");
+    const kpiScoreSub = document.getElementById("kpiScoreSub");
+    const kpiTime = document.getElementById("kpiTime");
+    const kpiGrowth = document.getElementById("kpiGrowth");
+    const kpiGrowthSub = document.getElementById("kpiGrowthSub");
+    const dashLeftPanelTitle = document.getElementById("dashLeftPanelTitle");
+    const dashLeftPanelBody = document.getElementById("dashLeftPanelBody");
+    const dashAttentionList = document.getElementById("dashAttentionList");
+    const dashTableFilterPills = document.getElementById("dashTableFilterPills");
+    const dashSearchInput = document.getElementById("dashSearchInput");
+    const dashLastColHeader = document.getElementById("dashLastColHeader");
+    const dashStudentTableBody = document.getElementById("dashStudentTableBody");
+
+    const backToDashBtn = document.getElementById("backToDashBtn");
+    const detailStudentName = document.getElementById("detailStudentName");
+    const detailStudentMeta = document.getElementById("detailStudentMeta");
+    const detailTotalRuns = document.getElementById("detailTotalRuns");
+    const detailLogins = document.getElementById("detailLogins");
+    const detailAvgScore = document.getElementById("detailAvgScore");
+    const detailTotalTime = document.getElementById("detailTotalTime");
+    const detailTotalLeaves = document.getElementById("detailTotalLeaves");
+    const detailTopicsBody = document.getElementById("detailTopicsBody");
+    const detailSessionsList = document.getElementById("detailSessionsList");
+
+    // =========================================================================
+    // ANTI-PLAKKEN, ANTI-KOPIËREN & WEGKLIK-TELLER
+    // =========================================================================
+    function showCopyPasteNotice(msg) {
+      chatError.textContent = msg;
+      setTimeout(() => {
+        if (chatError.textContent === msg) chatError.textContent = "";
+      }, 3000);
+    }
+
+    chatInput.addEventListener("paste", (e) => {
+      e.preventDefault();
+      showCopyPasteNotice("Plakken is uitgeschakeld — typ je antwoord zelf in.");
+    });
+    chatInput.addEventListener("drop", (e) => e.preventDefault());
+    chatInput.addEventListener("copy", (e) => {
+      e.preventDefault();
+      showCopyPasteNotice("Kopiëren is uitgeschakeld in de oefenchat.");
+    });
+    chatInput.addEventListener("cut", (e) => e.preventDefault());
+
+    chatMessages.addEventListener("copy", (e) => {
+      e.preventDefault();
+      showCopyPasteNotice("Kopiëren is uitgeschakeld in de oefenchat.");
+    });
+    chatMessages.addEventListener("cut", (e) => e.preventDefault());
+    chatMessages.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    function registerPageLeave() {
+      if (chatView.classList.contains("hidden") || state.isRoundFinished) return;
+      const now = Date.now();
+      if (now - state.lastLeaveTimestamp < 1500) return;
+      state.lastLeaveTimestamp = now;
+      state.leaveCount += 1;
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) registerPageLeave(); });
+    window.addEventListener("blur", () => registerPageLeave());
+
+    // =========================================================================
+    // INITIALISATIE & INLOGGEN
+    // =========================================================================
+    async function init() {
+      try {
+        const infoRes = await fetch(`/api/school-info?school=${encodeURIComponent(SCHOOL_SLUG)}`);
+        const info = await infoRes.json();
+        if (info.ok) {
+          state.schoolNaam = info.naam;
+          state.storageBaseUrl = info.storageBaseUrl || "";
+          document.title = `Leerchat • ${info.naam}`;
+          loginSchoolHint.textContent = `Welkom bij ${info.naam}. Vul jouw persoonlijke inlogcode in om te beginnen.`;
+        } else {
+          loginSchoolHint.textContent = "Vul jouw persoonlijke inlogcode in om te beginnen.";
+        }
+      } catch (e) {}
+
+      if (state.code && state.naam) {
+        if (state.rol === "Docent") {
+          showDashboard();
+          fetchDashboardData(false);
+        } else {
+          showMenuLoading();
+          try {
+            const res = await fetch(`/api/menu?school=${encodeURIComponent(SCHOOL_SLUG)}`);
+            const data = await res.json();
+            if (data.ok && data.menu) {
+              state.menu = data.menu;
+              showMenu();
+            } else {
+              showLogin();
+            }
+          } catch (err) {
+            showLogin();
+          }
+        }
+      } else {
+        showLogin();
+      }
+    }
+
+    function hideAllViews() {
+      loginView.classList.add("hidden");
+      menuView.classList.add("hidden");
+      chatView.classList.add("hidden");
+      dashboardView.classList.add("hidden");
+      studentDetailView.classList.add("hidden");
+    }
+
+    function stopDashAutoRefresh() {
+      if (state.dashTimer) {
+        clearInterval(state.dashTimer);
+        state.dashTimer = null;
+      }
+    }
+
+    function startDashAutoRefresh() {
+      stopDashAutoRefresh();
+      state.dashTimer = setInterval(() => {
+        const dashOpen = !dashboardView.classList.contains("hidden") || !studentDetailView.classList.contains("hidden");
+        if (dashOpen && !document.hidden && state.rol === "Docent" && !state.isDashFetching) {
+          fetchDashboardData(true);
+        }
+      }, 15000);
+    }
+
+    function showLogin() {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.remove("wide");
+      loginView.classList.remove("hidden");
+      userBadge.classList.add("hidden");
+      headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Oefen woordjes en grammatica met je persoonlijke AI-docent";
+      studentCodeInput.value = "";
+      loginError.textContent = "";
+      studentCodeInput.focus();
+    }
+
+    function showMenuLoading() {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.remove("wide");
+      menuView.classList.remove("hidden");
+      updateHeaderForUser(false);
+      welcomeBanner.textContent = `Welkom ${state.naam}! Menu laden...`;
+    }
+
+    function updateHeaderForUser(inDashboard) {
+      userBadge.classList.remove("hidden");
+      displayUserInfo.textContent =
+        state.rol === "Docent"
+          ? `Docent: ${state.naam}`
+          : `${state.naam}${state.klas ? " (" + state.klas + ")" : ""}`;
+
+      if (state.rol === "Docent") {
+        switchModeBtn.classList.remove("hidden");
+        switchModeBtn.textContent = inDashboard ? "🧪 Test als leerling" : "📊 Terug naar Dashboard";
+      } else {
+        switchModeBtn.classList.add("hidden");
+      }
+    }
+
+    switchModeBtn.addEventListener("click", async () => {
+      if (state.rol !== "Docent") return;
+      const isInDash = !dashboardView.classList.contains("hidden") || !studentDetailView.classList.contains("hidden");
+      if (isInDash) {
+        if (!state.menu) {
+          showMenuLoading();
+          const res = await fetch(`/api/menu?school=${encodeURIComponent(SCHOOL_SLUG)}`);
+          const data = await res.json();
+          if (data.ok) state.menu = data.menu;
+        }
+        showMenu();
+      } else {
+        showDashboard();
+        fetchDashboardData(!state.dashData ? false : true);
+      }
+    });
+
+    function showMenu() {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.remove("wide");
+      menuView.classList.remove("hidden");
+      updateHeaderForUser(false);
+      headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Kies wat je wilt oefenen: woordjes of grammatica";
+      welcomeBanner.textContent = `Hoi ${state.naam}! Kies hieronder wat je wilt gaan oefenen.`;
+
+      if (!state.menu || !state.menu.vakken || state.menu.vakken.length === 0) {
+        menuError.textContent = "Er zijn nog geen actieve tabbladen gevonden in de database.";
+        menuError.classList.remove("hidden");
+      } else {
+        menuError.classList.add("hidden");
+        renderVakken();
+      }
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = studentCodeInput.value.trim();
+      if (!code) return;
+
+      loginError.textContent = "";
+      loginSubmitBtn.disabled = true;
+      loginSubmitBtn.textContent = "Controleren...";
+
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ school: SCHOOL_SLUG, code })
+        });
+        const result = await res.json();
+
+        if (result.geldig) {
+          state.code = code;
+          state.naam = result.naam;
+          state.rol = result.rol || "Leerling";
+          state.klas = result.klas || "";
+          state.menu = result.menu;
+
+          sessionStorage.setItem(SKEY("code"), code);
+          sessionStorage.setItem(SKEY("naam"), result.naam);
+          sessionStorage.setItem(SKEY("rol"), state.rol);
+          sessionStorage.setItem(SKEY("klas"), state.klas);
+
+          if (state.rol === "Docent") {
+            showDashboard();
+            fetchDashboardData(false);
+          } else {
+            showMenu();
+          }
+        } else {
+          loginError.textContent = "Deze code staat niet in de leerlingenlijst.";
+        }
+      } catch (err) {
+        loginError.textContent = "Verbinding met de server mislukt.";
+      } finally {
+        loginSubmitBtn.disabled = false;
+        loginSubmitBtn.textContent = "Inloggen";
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => {
+      stopDashAutoRefresh();
+      sessionStorage.removeItem(SKEY("code"));
+      sessionStorage.removeItem(SKEY("naam"));
+      sessionStorage.removeItem(SKEY("rol"));
+      sessionStorage.removeItem(SKEY("klas"));
+      state.code = null;
+      state.naam = null;
+      state.rol = "Leerling";
+      state.klas = "";
+      state.menu = null;
+      state.dashData = null;
+      state.currentDetailCode = null;
+      resetSelections();
+      showLogin();
+    });
+
+    function resetSelections() {
+      state.selectedVak = null;
+      state.selectedJaar = null;
+      state.selectedPeriode = null;
+      state.selectedOnderdeel = null;
+      state.selectedHoofdstukken = [];
+      state.selectedOnderwerpen = [];
+      stepJaar.classList.add("hidden");
+      stepPeriode.classList.add("hidden");
+      stepOnderdeel.classList.add("hidden");
+      stepWoordjes.classList.add("hidden");
+      stepGrammatica.classList.add("hidden");
+    }
+
+    // =========================================================================
+    // LEERLING KEUZEMENU
+    // =========================================================================
+    function renderVakken() {
+      vakOptionsEl.innerHTML = "";
+      state.menu.vakken.forEach((vak) => {
+        const icon = VAK_ICONS[vak.naam.toLowerCase()] || "📚";
+        const isSelected = state.selectedVak && state.selectedVak.naam === vak.naam;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `<span style="font-size:1.5rem">${icon}</span><span>${escapeHtml(vak.naam)}</span>`;
+        btn.addEventListener("click", () => {
+          state.selectedVak = vak;
+          state.selectedJaar = null;
+          state.selectedPeriode = null;
+          state.selectedOnderdeel = null;
+          state.selectedHoofdstukken = [];
+          state.selectedOnderwerpen = [];
+          renderVakken();
+          renderJaren();
+          revealStep(stepJaar);
+          stepPeriode.classList.add("hidden");
+          stepOnderdeel.classList.add("hidden");
+          stepWoordjes.classList.add("hidden");
+          stepGrammatica.classList.add("hidden");
+        });
+        vakOptionsEl.appendChild(btn);
+      });
+    }
+
+    function renderJaren() {
+      jaarOptionsEl.innerHTML = "";
+      if (!state.selectedVak) return;
+      state.selectedVak.jaren.forEach((jaar) => {
+        const isSelected = state.selectedJaar && state.selectedJaar.naam === jaar.naam;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `<span>${escapeHtml(jaar.naam)}</span>`;
+        btn.addEventListener("click", () => {
+          state.selectedJaar = jaar;
+          state.selectedPeriode = null;
+          state.selectedOnderdeel = null;
+          state.selectedHoofdstukken = [];
+          state.selectedOnderwerpen = [];
+          renderJaren();
+          renderPeriodes();
+          revealStep(stepPeriode);
+          stepOnderdeel.classList.add("hidden");
+          stepWoordjes.classList.add("hidden");
+          stepGrammatica.classList.add("hidden");
+        });
+        jaarOptionsEl.appendChild(btn);
+      });
+    }
+
+    function renderPeriodes() {
+      periodeOptionsEl.innerHTML = "";
+      if (!state.selectedJaar) return;
+      state.selectedJaar.periodes.forEach((periode) => {
+        const isSelected = state.selectedPeriode && state.selectedPeriode.naam === periode.naam;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `<span>${escapeHtml(periode.naam)}</span>`;
+        btn.addEventListener("click", () => {
+          state.selectedPeriode = periode;
+          state.selectedOnderdeel = null;
+          state.selectedHoofdstukken = [];
+          state.selectedOnderwerpen = [];
+          renderPeriodes();
+          renderOnderdelen();
+          revealStep(stepOnderdeel);
+          stepWoordjes.classList.add("hidden");
+          stepGrammatica.classList.add("hidden");
+        });
+        periodeOptionsEl.appendChild(btn);
+      });
+    }
+
+    function renderOnderdelen() {
+      onderdeelOptionsEl.innerHTML = "";
+      if (!state.selectedPeriode) return;
+
+      const opties = [];
+      if (state.selectedPeriode.woordjes) {
+        opties.push({
+          id: "woordjes",
+          naam: "Woordjes",
+          icon: "🗣️",
+          sub: `${state.selectedPeriode.woordjes.hoofdstukken.length} hoofdstuk(ken)`
+        });
+      }
+      if (state.selectedPeriode.grammatica) {
+        opties.push({
+          id: "grammatica",
+          naam: "Grammatica",
+          icon: "✍️",
+          sub: `${state.selectedPeriode.grammatica.onderwerpen.length} onderwerp(en)`
+        });
+      }
+
+      opties.forEach((opt) => {
+        const isSelected = state.selectedOnderdeel === opt.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `
+          <span style="font-size:1.5rem">${opt.icon}</span>
+          <span>${opt.naam}</span>
+          <span class="option-sub">${opt.sub}</span>
+        `;
+        btn.addEventListener("click", () => {
+          state.selectedOnderdeel = opt.id;
+          renderOnderdelen();
+
+          if (opt.id === "woordjes") {
+            state.selectedHoofdstukken = [];
+            renderHoofdstukken();
+            updateRichtingOptions();
+            stepGrammatica.classList.add("hidden");
+            woordjesSettings.classList.add("hidden");
+            revealStep(stepWoordjes);
+          } else {
+            state.selectedOnderwerpen = [];
+            renderOnderwerpen();
+            stepWoordjes.classList.add("hidden");
+            grammaticaSettings.classList.add("hidden");
+            revealStep(stepGrammatica);
+          }
+        });
+        onderdeelOptionsEl.appendChild(btn);
+      });
+    }
+
+    function renderHoofdstukken() {
+      hoofdstukOptionsEl.innerHTML = "";
+      if (!state.selectedPeriode || !state.selectedPeriode.woordjes) return;
+      const alleHst = state.selectedPeriode.woordjes.hoofdstukken;
+      alleHst.forEach((hst) => {
+        const isSelected = state.selectedHoofdstukken.includes(hst.naam);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `<span>${escapeHtml(hst.naam)}</span><span class="option-sub">${hst.aantal} woordjes</span>`;
+        btn.addEventListener("click", () => {
+          if (state.selectedHoofdstukken.includes(hst.naam)) {
+            state.selectedHoofdstukken = state.selectedHoofdstukken.filter((h) => h !== hst.naam);
+          } else {
+            state.selectedHoofdstukken.push(hst.naam);
+          }
+          renderHoofdstukken();
+          state.selectedHoofdstukken.length > 0 ? revealStep(woordjesSettings) : woordjesSettings.classList.add("hidden");
+        });
+        hoofdstukOptionsEl.appendChild(btn);
+      });
+      const allSelected = state.selectedHoofdstukken.length === alleHst.length && alleHst.length > 0;
+      selectAllChaptersBtn.textContent = allSelected ? "Deselecteer alles" : "Alles selecteren";
+    }
+
+    selectAllChaptersBtn.addEventListener("click", () => {
+      if (!state.selectedPeriode || !state.selectedPeriode.woordjes) return;
+      const alleNamen = state.selectedPeriode.woordjes.hoofdstukken.map((h) => h.naam);
+      state.selectedHoofdstukken = state.selectedHoofdstukken.length === alleNamen.length ? [] : [...alleNamen];
+      renderHoofdstukken();
+      state.selectedHoofdstukken.length > 0 ? revealStep(woordjesSettings) : woordjesSettings.classList.add("hidden");
+    });
+
+    function updateRichtingOptions() {
+      const vakNaam = state.selectedVak ? state.selectedVak.naam : "Doeltaal";
+      richtingSelect.innerHTML = `
+        <option value="NL-DOEL">Nederlands &rarr; ${escapeHtml(vakNaam)}</option>
+        <option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>
+        <option value="MIX">Mix (beide kanten op)</option>
+      `;
+    }
+
+    function renderOnderwerpen() {
+      onderwerpOptionsEl.innerHTML = "";
+      if (!state.selectedPeriode || !state.selectedPeriode.grammatica) return;
+      const alleOnd = state.selectedPeriode.grammatica.onderwerpen;
+      alleOnd.forEach((ond) => {
+        const isSelected = state.selectedOnderwerpen.includes(ond.naam);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        btn.innerHTML = `<span>${escapeHtml(ond.naam)}</span><span class="option-sub">${ond.aantal} vragen</span>`;
+        btn.addEventListener("click", () => {
+          if (state.selectedOnderwerpen.includes(ond.naam)) {
+            state.selectedOnderwerpen = state.selectedOnderwerpen.filter((o) => o !== ond.naam);
+          } else {
+            state.selectedOnderwerpen.push(ond.naam);
+          }
+          renderOnderwerpen();
+          state.selectedOnderwerpen.length > 0 ? revealStep(grammaticaSettings) : grammaticaSettings.classList.add("hidden");
+        });
+        onderwerpOptionsEl.appendChild(btn);
+      });
+      const allSelected = state.selectedOnderwerpen.length === alleOnd.length && alleOnd.length > 0;
+      selectAllTopicsBtn.textContent = allSelected ? "Deselecteer alles" : "Alles selecteren";
+    }
+
+    selectAllTopicsBtn.addEventListener("click", () => {
+      if (!state.selectedPeriode || !state.selectedPeriode.grammatica) return;
+      const alleNamen = state.selectedPeriode.grammatica.onderwerpen.map((o) => o.naam);
+      state.selectedOnderwerpen = state.selectedOnderwerpen.length === alleNamen.length ? [] : [...alleNamen];
+      renderOnderwerpen();
+      state.selectedOnderwerpen.length > 0 ? revealStep(grammaticaSettings) : grammaticaSettings.classList.add("hidden");
+    });
+
+    function revealStep(el) {
+      if (el.classList.contains("hidden")) {
+        el.classList.remove("hidden");
+        el.classList.add("fade-in");
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    // =========================================================================
+    // STARTEN VAN WOORDJES OF GRAMMATICA
+    // =========================================================================
+    startWoordjesBtn.addEventListener("click", async () => {
+      startWoordjesError.textContent = "";
+      startWoordjesBtn.disabled = true;
+      startWoordjesBtn.textContent = "AI-docent voorbereiden...";
+      const richting = richtingSelect.value;
+      const aantalWoorden = Number(aantalWoordenSelect.value);
+
+      try {
+        const res = await fetch("/api/start-woordjes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            code: state.code,
+            naam: state.naam,
+            vak: state.selectedVak.naam,
+            jaar: state.selectedJaar.naam,
+            periode: state.selectedPeriode.naam,
+            hoofdstukken: state.selectedHoofdstukken,
+            richting,
+            aantalWoorden
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          startWoordjesError.textContent = data.error || "Kon de oefening niet starten.";
+          return;
+        }
+        state.chatMode = "woordjes";
+        state.chatWords = data.words;
+        state.chatRichting = richting;
+        state.chatHistory = data.history;
+
+        openChatView(
+          `${state.selectedVak.naam} Woordjes • ${state.selectedHoofdstukken.join(", ")}`,
+          `${state.selectedJaar.naam} • ${state.selectedPeriode.naam} • ${data.words.length} woordjes`,
+          data.reply
+        );
+      } catch (err) {
+        startWoordjesError.textContent = "Verbinding met de AI-server mislukt.";
+      } finally {
+        startWoordjesBtn.disabled = false;
+        startWoordjesBtn.innerHTML = "Start AI Woordjestrainer &rarr;";
+      }
+    });
+
+    startGrammaticaBtn.addEventListener("click", async () => {
+      startGrammaticaError.textContent = "";
+      startGrammaticaBtn.disabled = true;
+      startGrammaticaBtn.textContent = "AI-docent voorbereiden...";
+      const aantalVragen = Number(aantalVragenSelect.value);
+
+      try {
+        const res = await fetch("/api/start-grammatica", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            code: state.code,
+            naam: state.naam,
+            vak: state.selectedVak.naam,
+            jaar: state.selectedJaar.naam,
+            periode: state.selectedPeriode.naam,
+            onderwerpen: state.selectedOnderwerpen,
+            aantalVragen
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          startGrammaticaError.textContent = data.error || "Kon de oefening niet starten.";
+          return;
+        }
+        state.chatMode = "grammatica";
+        state.chatQuestions = data.questions;
+        state.chatStepPlans = data.stepPlans;
+        state.chatHistory = data.history;
+
+        openChatView(
+          `${state.selectedVak.naam} Grammatica • ${state.selectedOnderwerpen.join(", ")}`,
+          `${state.selectedJaar.naam} • ${state.selectedPeriode.naam} • ${data.questions.length} vragen`,
+          data.reply
+        );
+      } catch (err) {
+        startGrammaticaError.textContent = "Verbinding met de AI-server mislukt.";
+      } finally {
+        startGrammaticaBtn.disabled = false;
+        startGrammaticaBtn.innerHTML = "Start AI Grammaticatrainer &rarr;";
+      }
+    });
+
+    function openChatView(title, subtitle, firstAiReply) {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.remove("wide");
+      chatView.classList.remove("hidden");
+      chatError.textContent = "";
+      roundFinishedBar.classList.add("hidden");
+
+      state.chatStartTime = Date.now();
+      state.leaveCount = 0;
+      state.lastLeaveTimestamp = 0;
+      state.isRoundFinished = false;
+
+      chatTitle.textContent = title;
+      chatSubtitle.textContent = subtitle;
+      renderSpecialChars();
+      chatMessages.innerHTML = "";
+      appendMessage("ai", firstAiReply);
+      chatInput.value = "";
+      chatInput.disabled = false;
+      chatSendBtn.disabled = false;
+      chatInput.focus();
+    }
+
+    function renderSpecialChars() {
+      const chars = SPECIAL_CHARS[state.selectedVak.naam.toLowerCase()];
+      if (!chars) { specialCharsBar.classList.add("hidden"); return; }
+      specialCharsBar.innerHTML = "<span>Speciale tekens:</span>";
+      chars.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "char-btn";
+        btn.textContent = ch;
+        btn.addEventListener("click", () => insertCharAtCursor(ch));
+        specialCharsBar.appendChild(btn);
+      });
+      specialCharsBar.classList.remove("hidden");
+    }
+
+    function insertCharAtCursor(char) {
+      const start = chatInput.selectionStart;
+      const end = chatInput.selectionEnd;
+      const val = chatInput.value;
+      chatInput.value = val.slice(0, start) + char + val.slice(end);
+      chatInput.focus();
+      chatInput.setSelectionRange(start + char.length, start + char.length);
+    }
+
+    backToMenuBtn.addEventListener("click", () => showMenu());
+    finishedNewBtn.addEventListener("click", () => showMenu());
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.isAiBusy) return;
+      const userText = chatInput.value.trim();
+      if (!userText) return;
+      chatError.textContent = "";
+      chatInput.value = "";
+      appendMessage("user", userText);
+      setChatBusy(true);
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      const bezigMet =
+        state.chatMode === "grammatica"
+          ? "Grammatica: " + state.selectedOnderwerpen.join(", ")
+          : "Woordjes: " + state.selectedHoofdstukken.join(", ");
+
+      try {
+        const payload = {
+          school: SCHOOL_SLUG,
+          mode: state.chatMode,
+          code: state.code,
+          naam: state.naam,
+          bezigMet,
+          vak: state.selectedVak.naam,
+          jaar: state.selectedJaar.naam,
+          periode: state.selectedPeriode.naam,
+          history: state.chatHistory,
+          userMessage: userText,
+          duurSeconden,
+          weggeklikt: state.leaveCount
+        };
+
+        if (state.chatMode === "grammatica") {
+          payload.questions = state.chatQuestions;
+          payload.stepPlans = state.chatStepPlans;
+        } else {
+          payload.words = state.chatWords;
+          payload.richting = state.chatRichting;
+        }
+
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        removeTypingIndicator();
+        if (data.ok) {
+          state.chatHistory = data.history;
+          appendMessage("ai", data.reply);
+
+          if (data.rondeAfgerond) {
+            state.isRoundFinished = true;
+            roundFinishedBar.classList.remove("hidden");
+          }
+        } else {
+          chatError.textContent = data.error || "Er ging iets mis bij het ophalen van een antwoord.";
+        }
+      } catch (err) {
+        removeTypingIndicator();
+        chatError.textContent = "Verbinding verbroken. Probeer je antwoord nog eens te sturen.";
+      } finally {
+        setChatBusy(false);
+        if (!state.isRoundFinished) chatInput.focus();
+      }
+    });
+
+    function setChatBusy(busy) {
+      state.isAiBusy = busy;
+      chatSendBtn.disabled = busy;
+      chatInput.disabled = busy;
+      if (busy) {
+        const typing = document.createElement("div");
+        typing.id = "typingIndicator";
+        typing.className = "msg-typing";
+        typing.textContent = "AI-docent kijkt na...";
+        chatMessages.appendChild(typing);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("typingIndicator");
+      if (el) el.remove();
+    }
+
+    function appendMessage(sender, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${sender === "user" ? "msg-user" : "msg-ai"}`;
+      div.innerHTML = formatMessageText(text);
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function formatMessageText(text) {
+      let safe = escapeHtml(text);
+      safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/\*(.+?)\*/g, "<em>$1</em>");
+
+      // Afbeeldingen laden vanuit Supabase Storage ('plaatjes' bucket)
+      safe = safe.replace(/\[PLAATJE:\s*([^\]]+?)\s*\]/gi, (match, filename) => {
+        const cleanName = filename.replace(/[^a-zA-Z0-9._\-\/ ]/g, "").trim();
+        if (!cleanName || cleanName.includes("..")) return "";
+        const src = state.storageBaseUrl
+          ? `${state.storageBaseUrl}/${encodeURIComponent(cleanName).replace(/%2F/g, "/")}`
+          : cleanName;
+        return `<img src="${src}" alt="Uitleg afbeelding" class="chat-img" onload="const box=document.getElementById('chatMessages'); if(box) box.scrollTop=box.scrollHeight;" onerror="this.style.border='2px dashed #ef4444'; this.alt='Afbeelding niet gevonden in Supabase bucket plaatjes: ${cleanName}';" />`;
+      });
+
+      safe = safe.replace(/\n/g, "<br>");
+      return safe;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // DOCENT-DASHBOARD (ZONDER 'ALLE KLASSEN' & ZONDER 'ALLE HOOFDSTUKKEN')
+    // =========================================================================
+    function extractYearNum(str) {
+      const m = String(str || "").match(/\d/);
+      return m ? m[0] : null;
+    }
+
+    function showDashboard() {
+      state.currentDetailCode = null;
+      hideAllViews();
+      mainContainer.classList.add("wide");
+      dashboardView.classList.remove("hidden");
+      updateHeaderForUser(true);
+      headerTitle.textContent = `Docent-dashboard • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Inzicht in voortgang, scores en struikelblokken per klas en leerling";
+      startDashAutoRefresh();
+    }
+
+    refreshDashBtn.addEventListener("click", () => fetchDashboardData(false));
+
+    async function fetchDashboardData(silent = false) {
+      if (state.isDashFetching) return;
+      state.isDashFetching = true;
+
+      if (!silent) {
+        dashError.classList.add("hidden");
+        dashLastUpdated.textContent = "Gegevens ophalen uit database...";
+        refreshDashBtn.disabled = true;
+      }
+
+      try {
+        const res = await fetch("/api/dashboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ school: SCHOOL_SLUG, code: state.code })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          if (!silent) {
+            dashError.textContent = data.error || "Kon het dashboard niet laden.";
+            dashError.classList.remove("hidden");
+          }
+          return;
+        }
+        state.dashData = data;
+        const vakInfo = data.docentVak ? ` • Vak: ${data.docentVak}` : "";
+        dashLastUpdated.textContent = `Bijgewerkt om ${data.gegenereerdOp} (${data.students.length} leerlingen${vakInfo})`;
+
+        if (!studentDetailView.classList.contains("hidden") && state.currentDetailCode) {
+          openStudentDetail(state.currentDetailCode);
+        } else {
+          renderDashboardFilters();
+        }
+      } catch (err) {
+        if (!silent) {
+          dashError.textContent = "Verbinding met de server mislukt.";
+          dashError.classList.remove("hidden");
+        }
+      } finally {
+        state.isDashFetching = false;
+        refreshDashBtn.disabled = false;
+      }
+    }
+
+    function renderDashboardFilters() {
+      if (!state.dashData) return;
+
+      // 0. Vak
+      const vakSet = new Set();
+      if (state.dashData.menu && state.dashData.menu.vakken) {
+        state.dashData.menu.vakken.forEach((v) => vakSet.add(v.naam));
+      }
+      state.dashData.sessions.forEach((s) => { if (s.vak && s.vak !== "-") vakSet.add(s.vak); });
+      const vakkenList = Array.from(vakSet).sort();
+
+      if (vakkenList.length > 1) {
+        dashVakRow.classList.remove("hidden");
+        if (!state.dashVak || !vakkenList.includes(state.dashVak)) state.dashVak = vakkenList[0];
+        dashVakPills.innerHTML = "";
+        vakkenList.forEach((vk) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pill-btn ${state.dashVak === vk ? "active" : ""}`;
+          btn.textContent = vk;
+          btn.addEventListener("click", () => {
+            state.dashVak = vk;
+            state.dashPeriode = null;
+            state.dashOnderwerp = null;
+            renderDashboardFilters();
+          });
+          dashVakPills.appendChild(btn);
+        });
+      } else {
+        dashVakRow.classList.add("hidden");
+        state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
+      }
+
+      // 1. Klassen (ZONDER 'Alle klassen')
+      const klassenSet = new Set();
+      state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
+      const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+
+      dashKlasPills.innerHTML = "";
+      if (klassen.length === 0) {
+        state.dashKlas = null;
+        dashKlasPills.innerHTML = `<span class="filter-hint">Nog geen leerlingen gevonden.</span>`;
+        dashOnderdeelRow.classList.add("hidden");
+        dashPeriodeRow.classList.add("hidden");
+        dashOnderwerpRow.classList.add("hidden");
+        dashSummarySection.classList.add("hidden");
+        return;
+      }
+
+      if (!state.dashKlas || !klassen.includes(state.dashKlas)) {
+        state.dashKlas = klassen[0];
+      }
+
+      klassen.forEach((kl) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `pill-btn ${state.dashKlas === kl ? "active" : ""}`;
+        btn.textContent = `Klas ${kl}`;
+        btn.addEventListener("click", () => {
+          state.dashKlas = kl;
+          state.dashPeriode = null;
+          state.dashOnderwerp = null;
+          renderDashboardFilters();
+        });
+        dashKlasPills.appendChild(btn);
+      });
+
+      const targetYearNum = extractYearNum(state.dashKlas);
+
+      // 2. Onderdeel
+      dashOnderdeelRow.classList.remove("hidden");
+      const onderdelen = ["Grammatica", "Woordjes"];
+      if (!state.dashOnderdeel) state.dashOnderdeel = "Grammatica";
+      dashOnderdeelPills.innerHTML = "";
+      onderdelen.forEach((ond) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `pill-btn ${state.dashOnderdeel === ond ? "active" : ""}`;
+        btn.textContent = ond;
+        btn.addEventListener("click", () => {
+          state.dashOnderdeel = ond;
+          state.dashPeriode = null;
+          state.dashOnderwerp = null;
+          renderDashboardFilters();
+        });
+        dashOnderdeelPills.appendChild(btn);
+      });
+
+      // 3. Periodes (ZONDER 'Alle periodes')
+      const periodeSet = new Set();
+      if (state.dashData.menu && state.dashData.menu.vakken) {
+        state.dashData.menu.vakken.forEach((v) => {
+          if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
+          (v.jaren || []).forEach((j) => {
+            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
+            (j.periodes || []).forEach((p) => {
+              if (state.dashOnderdeel === "Grammatica" && p.grammatica) periodeSet.add(p.naam);
+              if (state.dashOnderdeel === "Woordjes" && p.woordjes) periodeSet.add(p.naam);
+            });
+          });
+        });
+      }
+      state.dashData.sessions.forEach((s) => {
+        if (s.onderdeel !== state.dashOnderdeel) return;
+        if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
+        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
+        if (s.periode && s.periode !== "-") periodeSet.add(s.periode);
+      });
+
+      const periodesList = Array.from(periodeSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+
+      dashPeriodeRow.classList.remove("hidden");
+      dashPeriodeLabel.textContent = targetYearNum ? `3. Kies periode (Leerjaar ${targetYearNum})` : "3. Kies periode";
+      dashPeriodePills.innerHTML = "";
+      state.dashPeriodTopicSet = new Set();
+
+      if (periodesList.length === 0) {
+        state.dashPeriode = null;
+        state.dashOnderwerp = null;
+        dashPeriodePills.innerHTML = `<span class="filter-hint">Nog geen periodes gevonden voor deze selectie.</span>`;
+        dashOnderwerpRow.classList.add("hidden");
+      } else {
+        if (!state.dashPeriode || !periodesList.includes(state.dashPeriode)) {
+          state.dashPeriode = periodesList[0];
+        }
+
+        periodesList.forEach((per) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pill-btn ${state.dashPeriode === per ? "active" : ""}`;
+          btn.textContent = per;
+          btn.addEventListener("click", () => {
+            state.dashPeriode = per;
+            state.dashOnderwerp = null;
+            renderDashboardFilters();
+          });
+          dashPeriodePills.appendChild(btn);
+        });
+
+        // 4. Onderwerpen / Hoofdstukken (ZONDER 'Alle hoofdstukken / onderwerpen')
+        const prefix = state.dashOnderdeel === "Woordjes" ? "4. Kies hoofdstuk" : "4. Kies onderwerp";
+        dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
+        dashOnderwerpRow.classList.remove("hidden");
+        dashOnderwerpPills.innerHTML = "";
+
+        const ondSet = new Set();
+        if (state.dashData.menu && state.dashData.menu.vakken) {
+          state.dashData.menu.vakken.forEach((v) => {
+            if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
+            (v.jaren || []).forEach((j) => {
+              if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
+              (j.periodes || []).forEach((p) => {
+                if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+                if (state.dashOnderdeel === "Grammatica" && p.grammatica) {
+                  (p.grammatica.onderwerpen || []).forEach((o) => {
+                    ondSet.add(o.naam);
+                    state.dashPeriodTopicSet.add(o.naam.toLowerCase());
+                  });
+                }
+                if (state.dashOnderdeel === "Woordjes" && p.woordjes) {
+                  (p.woordjes.hoofdstukken || []).forEach((h) => {
+                    ondSet.add(h.naam);
+                    state.dashPeriodTopicSet.add(h.naam.toLowerCase());
+                  });
+                }
+              });
+            });
+          });
+        }
+        state.dashData.sessions.forEach((s) => {
+          if (s.onderdeel !== state.dashOnderdeel) return;
+          if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
+          if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
+          if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+          splitTopics(s.onderwerpen).forEach((t) => {
+            ondSet.add(t);
+            state.dashPeriodTopicSet.add(t.toLowerCase());
+          });
+        });
+
+        const onderwerpen = Array.from(ondSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+        if (onderwerpen.length === 0) {
+          state.dashOnderwerp = null;
+          dashOnderwerpPills.innerHTML = `<span class="filter-hint">Nog geen ${state.dashOnderdeel === "Woordjes" ? "hoofdstukken" : "onderwerpen"} in deze periode.</span>`;
+        } else {
+          if (!state.dashOnderwerp || !onderwerpen.includes(state.dashOnderwerp)) {
+            state.dashOnderwerp = onderwerpen[0];
+          }
+          onderwerpen.forEach((ond) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `pill-btn ${state.dashOnderwerp === ond ? "active" : ""}`;
+            btn.textContent = ond;
+            btn.addEventListener("click", () => { state.dashOnderwerp = ond; renderDashboardFilters(); });
+            dashOnderwerpPills.appendChild(btn);
+          });
+        }
+      }
+
+      renderDashboardSummary(targetYearNum);
+    }
+
+    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum) {
+      if (!state.dashPeriode || !state.dashOnderwerp) return false;
+      if (!studentCodesInClass.has(ses.code)) return false;
+      if (ses.onderdeel !== state.dashOnderdeel) return false;
+      if (state.dashVak !== "ALLE" && ses.vak.toLowerCase() !== state.dashVak.toLowerCase()) return false;
+      if (targetYearNum && extractYearNum(ses.jaar) !== targetYearNum) return false;
+
+      const topics = splitTopics(ses.onderwerpen).map((t) => t.toLowerCase());
+      return topics.includes(state.dashOnderwerp.toLowerCase());
+    }
+
+    function renderDashboardSummary(targetYearNum) {
+      dashSummarySection.classList.remove("hidden");
+      const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
+      const studentCodesInClass = new Set(classStudents.map((st) => st.code));
+
+      const matchingSessions = state.dashData.sessions.filter((ses) => matchesDashboardFilter(ses, studentCodesInClass, targetYearNum));
+
+      const sessionsByStudent = {};
+      classStudents.forEach((st) => (sessionsByStudent[st.code] = []));
+      matchingSessions.forEach((ses) => {
+        if (!sessionsByStudent[ses.code]) sessionsByStudent[ses.code] = [];
+        sessionsByStudent[ses.code].push(ses);
+      });
+      Object.values(sessionsByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
+
+      const studentsDoneCount = classStudents.filter((st) => (sessionsByStudent[st.code] || []).length > 0).length;
+      kpiMade.textContent = `${studentsDoneCount} / ${classStudents.length}`;
+      const donePct = classStudents.length > 0 ? Math.round((studentsDoneCount / classStudents.length) * 100) : 0;
+      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgeronde rondes)`;
+
+      const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
+      if (allScores.length > 0) {
+        const avgPct = allScores.reduce((sum, sc) => sum + sc.pct, 0) / allScores.length;
+        kpiScore.textContent = (avgPct / 10).toFixed(1).replace(".", ",");
+        kpiScoreSub.textContent = `${Math.round(avgPct)}% gemiddeld goed in 1x`;
+      } else {
+        kpiScore.textContent = "-";
+        kpiScoreSub.textContent = "Nog geen afgeronde rondes";
+      }
+
+      const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
+      kpiTime.textContent = allDurations.length > 0 ? formatDuration(Math.round(allDurations.reduce((a, b) => a + b, 0) / allDurations.length)) : "-";
+
+      const growthPairs = [];
+      classStudents.forEach((st) => {
+        const list = sessionsByStudent[st.code] || [];
+        if (list.length >= 2) {
+          const firstSc = parseScore(list[0].score);
+          const lastSc = parseScore(list[list.length - 1].score);
+          if (firstSc && lastSc) growthPairs.push({ first: firstSc.pct / 10, last: lastSc.pct / 10 });
+        }
+      });
+
+      if (growthPairs.length > 0) {
+        const avgFirst = growthPairs.reduce((s, p) => s + p.first, 0) / growthPairs.length;
+        const avgLast = growthPairs.reduce((s, p) => s + p.last, 0) / growthPairs.length;
+        const diff = avgLast - avgFirst;
+        kpiGrowth.textContent = `${diff > 0 ? "+" : ""}${diff.toFixed(1).replace(".", ",")}`;
+        kpiGrowthSub.textContent = `${avgFirst.toFixed(1).replace(".", ",")} → ${avgLast.toFixed(1).replace(".", ",")} (${growthPairs.length} ll. met 2+ rondes)`;
+      } else {
+        kpiGrowth.textContent = "-";
+        kpiGrowthSub.textContent = "Nodig: leerlingen met 2+ pogingen";
+      }
+
+      if (state.dashOnderdeel === "Woordjes") {
+        dashLeftPanelTitle.textContent = "Top-5 struikelwoorden van de klas";
+        dashLastColHeader.textContent = "Foute woordjes (laatste)";
+        renderTopWordsPanel(matchingSessions);
+      } else {
+        dashLeftPanelTitle.textContent = "Wat vinden leerlingen moeilijk? (Stappen)";
+        dashLastColHeader.textContent = "Vastgelopen bij stappen";
+        renderStepsChart(matchingSessions);
+      }
+
+      renderAttentionCard(classStudents, sessionsByStudent);
+      renderStudentTable(classStudents, sessionsByStudent);
+    }
+
+    function renderStepsChart(sessions) {
+      const stepCounts = {};
+      sessions.forEach((ses) => {
+        parseStepErrors(ses.stappenFout).forEach(({ label, count }) => {
+          const key = label.toLowerCase();
+          if (!stepCounts[key]) stepCounts[key] = { label: label, count: 0 };
+          stepCounts[key].count += count;
+        });
+      });
+      const sorted = Object.values(stepCounts).sort((a, b) => b.count - a.count).slice(0, 6);
+      if (sorted.length === 0) {
+        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen stap-fouten gevonden voor deze selectie.</div>`;
+        return;
+      }
+      const maxCount = sorted[0].count;
+      dashLeftPanelBody.innerHTML = sorted.map((item) => `
+        <div class="bar-item">
+          <div class="bar-label-row"><span>${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(8, Math.round((item.count / maxCount) * 100))}%"></div></div>
+        </div>
+      `).join("");
+    }
+
+    function renderTopWordsPanel(sessions) {
+      const wordCounts = {};
+      sessions.forEach((ses) => {
+        parseQuestionMistakes(ses.vragenFout).forEach((item) => {
+          const core = item.split("->")[0].trim();
+          const key = core.toLowerCase();
+          if (!wordCounts[key]) wordCounts[key] = { label: core, count: 0 };
+          wordCounts[key].count += 1;
+        });
+      });
+      const sorted = Object.values(wordCounts).sort((a, b) => b.count - a.count).slice(0, 5);
+      if (sorted.length === 0) {
+        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen struikelwoorden gevonden voor deze selectie.</div>`;
+        return;
+      }
+      const maxCount = sorted[0].count;
+      dashLeftPanelBody.innerHTML = sorted.map((item, idx) => `
+        <div class="bar-item">
+          <div class="bar-label-row"><span>${idx + 1}. ${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(10, Math.round((item.count / maxCount) * 100))}%"></div></div>
+        </div>
+      `).join("");
+    }
+
+    function renderAttentionCard(classStudents, sessionsByStudent) {
+      const items = [];
+      const missingStudents = [];
+
+      classStudents.forEach((st) => {
+        const list = sessionsByStudent[st.code] || [];
+        if (list.length === 0) {
+          missingStudents.push(st);
+          return;
+        }
+        const lastSes = list[list.length - 1];
+        const lastSc = parseScore(lastSes.score);
+        const lastLeaves = Number(lastSes.weggeklikt) || 0;
+
+        if (lastSc && lastSc.pct < 60) {
+          items.push(`
+            <div class="attention-item">
+              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button> scoort nog laag</span>
+              <span class="badge badge-low">Laatste: ${escapeHtml(lastSc.raw)}</span>
+            </div>
+          `);
+        }
+        if (lastLeaves >= 3) {
+          items.push(`
+            <div class="attention-item">
+              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button> klikte vaak weg</span>
+              <span class="badge badge-mid">${lastLeaves}&times; weggeklikt</span>
+            </div>
+          `);
+        }
+      });
+
+      let html = items.slice(0, 6).join("");
+
+      if (state.dashOnderwerp && missingStudents.length > 0) {
+        const links = missingStudents
+          .slice(0, 8)
+          .map((st) => `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>`)
+          .join(", ");
+        const rest = missingStudents.length > 8 ? ` en nog ${missingStudents.length - 8}` : "";
+        html += `
+          <div class="attention-missing-box">
+            <strong>Nog niet gemaakt (${missingStudents.length}):</strong> ${links}${rest}
+          </div>
+        `;
+      }
+
+      if (!html) {
+        html = `<div class="empty-note" style="color:#166534;">🎉 Iedereen heeft dit netjes gemaakt zonder opvallende uitvallers!</div>`;
+      }
+
+      dashAttentionList.innerHTML = html;
+      dashAttentionList.querySelectorAll(".student-link").forEach((btn) => {
+        btn.addEventListener("click", () => openStudentDetail(btn.dataset.code));
+      });
+    }
+
+    dashTableFilterPills.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-filter]");
+      if (!btn) return;
+      state.dashTableFilter = btn.dataset.filter;
+      dashTableFilterPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderDashboardSummary(extractYearNum(state.dashKlas));
+    });
+
+    dashSearchInput.addEventListener("input", (e) => {
+      state.dashSearch = e.target.value.trim().toLowerCase();
+      renderDashboardSummary(extractYearNum(state.dashKlas));
+    });
+
+    function renderStudentTable(students, sessionsByStudent) {
+      const rowsHtml = [];
+      students.forEach((st) => {
+        if (state.dashSearch && !st.naam.toLowerCase().includes(state.dashSearch)) return;
+        const list = sessionsByStudent[st.code] || [];
+        const pogingen = list.length;
+
+        const firstSc = pogingen > 0 ? parseScore(list[0].score) : null;
+        const lastSc = pogingen > 0 ? parseScore(list[pogingen - 1].score) : null;
+        const firstLeaves = pogingen > 0 ? Number(list[0].weggeklikt) || 0 : 0;
+        const lastLeaves = pogingen > 0 ? Number(list[pogingen - 1].weggeklikt) || 0 : 0;
+
+        if (state.dashTableFilter === "missing" && pogingen > 0) return;
+        if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct < 60) || lastLeaves >= 3)) return;
+
+        const dotClass = st.status === "online" ? "dot-online" : st.status === "today" ? "dot-today" : "dot-offline";
+        const statusText = st.status === "online" ? "Nu actief" : st.status === "today" ? "Vandaag" : st.laatstActief;
+        const bezigHtml = st.status === "online" && st.bezigMet
+          ? `<div class="dash-meta" style="color:var(--primary); font-weight:600; margin-top:2px;">${escapeHtml(st.bezigMet)}</div>`
+          : "";
+
+        let scoreCell = `<span class="badge badge-neutral">Nog niet gemaakt</span>`;
+        if (pogingen === 1 && lastSc) {
+          scoreCell = `<span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
+        } else if (pogingen >= 2 && firstSc && lastSc) {
+          scoreCell = `<span class="badge badge-neutral">${escapeHtml(firstSc.raw)}</span> &rarr; <span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
+        }
+
+        let growthCell = "—";
+        if (pogingen >= 2 && firstSc && lastSc) {
+          const diffGrade = (lastSc.pct - firstSc.pct) / 10;
+          growthCell = diffGrade > 0.05
+            ? `<span class="badge badge-good">+${diffGrade.toFixed(1).replace(".", ",")} 📈</span>`
+            : diffGrade < -0.05
+            ? `<span class="badge badge-low">${diffGrade.toFixed(1).replace(".", ",")} 📉</span>`
+            : `<span class="badge badge-neutral">0</span>`;
+        }
+
+        const durations = list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
+        const timeCell = durations.length > 0 ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)) : "—";
+
+        let leaveCell = "—";
+        if (pogingen === 1) {
+          leaveCell = lastLeaves >= 3 ? `<span class="badge badge-low">${lastLeaves}&times;</span>` : `${lastLeaves}&times;`;
+        } else if (pogingen >= 2) {
+          if (firstLeaves === lastLeaves) {
+            leaveCell = lastLeaves >= 3 ? `<span class="badge badge-low">${lastLeaves}&times;</span>` : `${lastLeaves}&times;`;
+          } else {
+            const lastBadgeCls = lastLeaves >= 3 ? "badge-low" : lastLeaves === 0 ? "badge-good" : "badge-neutral";
+            leaveCell = `${firstLeaves}&times; &rarr; <span class="badge ${lastBadgeCls}">${lastLeaves}&times;</span>`;
+          }
+        }
+
+        let lastDetailHtml = "—";
+        if (pogingen > 0) {
+          const lastSes = list[pogingen - 1];
+          if (state.dashOnderdeel === "Woordjes") {
+            const mistakes = parseQuestionMistakes(lastSes.vragenFout).map((m) => m.split("->")[0].trim());
+            lastDetailHtml = mistakes.length > 0 ? mistakes.map(escapeHtml).join(", ") : "Geen fouten";
+          } else {
+            const parsed = parseStepErrors(lastSes.stappenFout);
+            if (parsed.length > 0) {
+              const grouped = {};
+              parsed.forEach(({ label, count }) => {
+                const k = label.toLowerCase();
+                if (!grouped[k]) grouped[k] = { label, count: 0 };
+                grouped[k].count += count;
+              });
+              lastDetailHtml = Object.values(grouped).map((g) => `${escapeHtml(g.label)} (${g.count}&times;)`).join("<br>");
+            } else {
+              lastDetailHtml = "Geen fouten";
+            }
+          }
+        }
+
+        rowsHtml.push(`
+          <tr>
+            <td>
+              <button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>
+              <div class="dash-meta">${escapeHtml(st.klas)}</div>
+            </td>
+            <td>
+              <span class="status-dot ${dotClass}"></span><span style="font-size:0.82rem">${escapeHtml(statusText)}</span>
+              ${bezigHtml}
+            </td>
+            <td>${pogingen}&times;</td>
+            <td>${scoreCell}</td>
+            <td>${growthCell}</td>
+            <td>${escapeHtml(timeCell)}</td>
+            <td>${leaveCell}</td>
+            <td style="max-width:240px; font-size:0.82rem; color:var(--text-muted); line-height:1.45">${lastDetailHtml}</td>
+          </tr>
+        `);
+      });
+
+      dashStudentTableBody.innerHTML = rowsHtml.length > 0 ? rowsHtml.join("") : `<tr><td colspan="8" class="empty-note">Geen leerlingen gevonden met dit filter.</td></tr>`;
+      dashStudentTableBody.querySelectorAll(".student-link").forEach((btn) => {
+        btn.addEventListener("click", () => openStudentDetail(btn.dataset.code));
+      });
+    }
+
+    backToDashBtn.addEventListener("click", () => {
+      showDashboard();
+      renderDashboardFilters();
+    });
+
+    function openStudentDetail(studentCode) {
+      if (!state.dashData) return;
+      const st = state.dashData.students.find((s) => s.code === studentCode);
+      if (!st) return;
+
+      state.currentDetailCode = studentCode;
+      hideAllViews();
+      mainContainer.classList.add("wide");
+      studentDetailView.classList.remove("hidden");
+      updateHeaderForUser(true);
+      startDashAutoRefresh();
+
+      const dotHtml = st.status === "online"
+        ? `<span class="status-dot dot-online"></span>Nu actief${st.bezigMet ? " (" + escapeHtml(st.bezigMet) + ")" : ""}`
+        : st.status === "today"
+        ? '<span class="status-dot dot-today"></span>Vandaag actief'
+        : '<span class="status-dot dot-offline"></span>' + escapeHtml(st.laatstActief);
+
+      detailStudentName.textContent = `${st.naam} (${st.klas})`;
+      detailStudentMeta.innerHTML = `${dotHtml} &nbsp;•&nbsp; Code: ${escapeHtml(st.code)} &nbsp;•&nbsp; ${st.aantalLogins} keer ingelogd`;
+
+      const studentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
+
+      detailTotalRuns.textContent = studentSessions.length;
+      detailLogins.textContent = `${st.aantalLogins} logins totaal`;
+
+      const scores = studentSessions.map((s) => parseScore(s.score)).filter(Boolean);
+      detailAvgScore.textContent = scores.length > 0 ? (scores.reduce((sum, sc) => sum + sc.pct, 0) / scores.length / 10).toFixed(1).replace(".", ",") : "-";
+
+      const totalSec = studentSessions.reduce((sum, s) => sum + parseDurationSec(s.tijdsduur), 0);
+      detailTotalTime.textContent = totalSec > 0 ? formatDuration(totalSec) : "-";
+      detailTotalLeaves.textContent = `${studentSessions.reduce((sum, s) => sum + (Number(s.weggeklikt) || 0), 0)}×`;
+
+      const byTopic = {};
+      studentSessions.forEach((ses) => {
+        const topics = splitTopics(ses.onderwerpen);
+        const topicLabel = topics.length > 0 ? topics.join(", ") : "Algemeen";
+        const key = `${ses.onderdeel}__${topicLabel.toLowerCase()}`;
+        if (!byTopic[key]) byTopic[key] = { onderdeel: ses.onderdeel, onderwerp: topicLabel, list: [] };
+        byTopic[key].list.push(ses);
+      });
+
+      const topicRows = Object.values(byTopic).map((grp) => {
+        const firstSc = parseScore(grp.list[0].score);
+        const lastSc = parseScore(grp.list[grp.list.length - 1].score);
+        let scoreHtml = "-";
+        if (grp.list.length === 1 && lastSc) {
+          scoreHtml = `<span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
+        } else if (grp.list.length >= 2 && firstSc && lastSc) {
+          scoreHtml = `${escapeHtml(firstSc.raw)} &rarr; <span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
+        }
+
+        let growthHtml = "—";
+        if (grp.list.length >= 2 && firstSc && lastSc) {
+          const diff = (lastSc.pct - firstSc.pct) / 10;
+          growthHtml = diff > 0.05 ? `<span class="badge badge-good">+${diff.toFixed(1).replace(".", ",")} 📈</span>` : diff < -0.05 ? `<span class="badge badge-low">${diff.toFixed(1).replace(".", ",")} 📉</span>` : "0";
+        }
+
+        const durs = grp.list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
+        const gemTijd = durs.length > 0 ? formatDuration(Math.round(durs.reduce((a, b) => a + b, 0) / durs.length)) : "—";
+
+        let topIssueText = "Geen fouten";
+        if (grp.onderdeel === "Woordjes") {
+          const wCounts = {};
+          grp.list.forEach((s) => parseQuestionMistakes(s.vragenFout).forEach((m) => {
+            const core = m.split("->")[0].trim();
+            wCounts[core] = (wCounts[core] || 0) + 1;
+          }));
+          const topW = Object.entries(wCounts).sort((a, b) => b[1] - a[1])[0];
+          if (topW) topIssueText = `${topW[0]} (${topW[1]}×)`;
+        } else {
+          const stepCounts = {};
+          grp.list.forEach((s) => {
+            parseStepErrors(s.stappenFout).forEach(({ label, count }) => {
+              const k = label.toLowerCase();
+              if (!stepCounts[k]) stepCounts[k] = { label, count: 0 };
+              stepCounts[k].count += count;
+            });
+          });
+          const topStep = Object.values(stepCounts).sort((a, b) => b.count - a.count)[0];
+          if (topStep) topIssueText = `${topStep.label} (${topStep.count}×)`;
+        }
+
+        return `
+          <tr>
+            <td>${escapeHtml(grp.onderdeel)}</td>
+            <td><strong>${escapeHtml(grp.onderwerp)}</strong></td>
+            <td>${grp.list.length}&times;</td>
+            <td>${scoreHtml}</td>
+            <td>${growthHtml}</td>
+            <td>${escapeHtml(gemTijd)}</td>
+            <td>${escapeHtml(topIssueText)}</td>
+          </tr>
+        `;
+      });
+
+      detailTopicsBody.innerHTML = topicRows.length > 0 ? topicRows.join("") : `<tr><td colspan="7" class="empty-note">Deze leerling heeft nog geen oefeningen afgerond.</td></tr>`;
+
+      const newestFirst = [...studentSessions].reverse();
+      detailSessionsList.innerHTML = newestFirst.length > 0
+        ? newestFirst.map((ses) => {
+            const sc = parseScore(ses.score);
+            return `
+              <div class="session-card">
+                <div class="session-card-head">
+                  <strong>${escapeHtml(ses.onderdeel)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
+                  <div>
+                    <span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>
+                    <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}</span>
+                    <span class="badge ${Number(ses.weggeklikt) >= 3 ? "badge-low" : "badge-neutral"}">Weggeklikt: ${escapeHtml(ses.weggeklikt || "0")}&times;</span>
+                  </div>
+                </div>
+                <div class="dash-meta">${escapeHtml(ses.datum)}</div>
+                <div class="session-detail-line"><strong>${ses.onderdeel === "Woordjes" ? "Hulp bij woordjes:" : "Vastgelopen bij stappen:"}</strong> ${escapeHtml(ses.stappenFout || "Geen")}</div>
+                <div class="session-detail-line"><strong>Foute antwoorden:</strong> ${escapeHtml(ses.vragenFout || "Geen")}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="empty-note">Nog geen sessies opgeslagen.</div>`;
+    }
+
+    function splitTopics(str) { return String(str || "").split(",").map((s) => s.trim()).filter((s) => s && s !== "-"); }
+    function parseScore(str) {
+      const m = String(str || "").trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+      if (!m) return null;
+      const good = Number(m[1]), total = Number(m[2]);
+      return total > 0 ? { good, total, pct: (good / total) * 100, raw: `${good}/${total}` } : null;
+    }
+    function scoreBadgeClass(pct) { return pct >= 70 ? "badge-good" : pct >= 55 ? "badge-mid" : "badge-low"; }
+    function parseDurationSec(str) {
+      const s = String(str || "").toLowerCase();
+      let total = 0;
+      const minM = s.match(/(\d+)\s*min/), secM = s.match(/(\d+)\s*sec/);
+      if (minM) total += Number(minM[1]) * 60;
+      if (secM) total += Number(secM[1]);
+      return total;
+    }
+    function formatDuration(totalSec) {
+      if (totalSec <= 0) return "0 sec";
+      const min = Math.floor(totalSec / 60), sec = totalSec % 60;
+      return min > 0 ? `${min} min ${sec} sec` : `${sec} sec`;
+    }
+    function parseStepErrors(str) {
+      const raw = String(str || "").trim();
+      if (!raw || raw === "-" || raw.toLowerCase().includes("geen fouten")) return [];
+      return raw
+        .split(/\s*;\s*|,\s*(?=Stap\s*\d+)/i)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((clean) => {
+          let label = clean;
+          let count = 1;
+
+          let m = label.match(/^(.+?)\s*[-–:]\s*(\d+)\s*(?:keer|fouten|fout|x)\s*$/i);
+          if (m) {
+            label = m[1].trim();
+            count = Number(m[2]);
+          } else {
+            m = label.match(/^(.+?)\s*\((\d+)\s*(?:keer|fouten|fout|x)\)\s*$/i);
+            if (m) {
+              label = m[1].trim();
+              count = Number(m[2]);
+            }
+          }
+
+          const wrapMatch = label.match(/^Stap\s*\d+\s*\(([^)]+)\)\s*$/i);
+          if (wrapMatch) label = wrapMatch[1].trim();
+
+          return { label, count };
+        });
+    }
+    function parseQuestionMistakes(str) {
+      const raw = String(str || "").trim();
+      if (!raw || raw === "-" || raw.toLowerCase() === "geen") return [];
+      return raw.split(";").map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== "geen");
+    }
+
+    init();
+  </script>
+</body>
+</html>
