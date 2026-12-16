@@ -1,0 +1,17 @@
+{
+  "name": "leerchat-platform",
+  "version": "1.0.0",
+  "description": "Leerchat AI taalportaal voor scholen",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "express": "^4.21.0"
+  }
+}
