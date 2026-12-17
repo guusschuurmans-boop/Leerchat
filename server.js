@@ -713,25 +713,60 @@ app.post("/api/chat", async (req, res) => {
 
     let replyText = aiRes.text;
     let rondeAfgerond = false;
+    const parsed = { score: "", stappen: "", vragen: "" };
 
-    const logMatch = replyText.match(/\[LOG_EINDE\|([^\]]+)\]?/i);
-    if (logMatch) {
+    // 1. Nieuw, robuust ###LOG### formaat uitlezen en weghalen
+    const hashLogIdx = replyText.search(/###\s*LOG\s*###/i);
+    if (hashLogIdx !== -1) {
       rondeAfgerond = true;
-      const rawPairs = logMatch[1].split("|");
-      const parsed = { score: "", stappen: "", vragen: "" };
+      const logBlock = replyText.slice(hashLogIdx);
+      replyText = replyText.slice(0, hashLogIdx).trim();
 
-      rawPairs.forEach((pair) => {
-        const idx = pair.indexOf("=");
-        if (idx === -1) return;
-        const key = pair.slice(0, idx).trim().toLowerCase();
-        const val = pair.slice(idx + 1).trim();
-        if (key === "score") parsed.score = val;
-        if (key === "stappen") parsed.stappen = val;
-        if (key === "vragen") parsed.vragen = val;
-      });
+      const sMatch = logBlock.match(/SCORE:\s*(.+)/i);
+      const stMatch = logBlock.match(/STAPPEN:\s*(.+)/i);
+      const vMatch = logBlock.match(/VRAGEN:\s*(.+)/i);
+      if (sMatch) parsed.score = sMatch[1].replace(/###.*/, "").trim();
+      if (stMatch) parsed.stappen = stMatch[1].replace(/###.*/, "").trim();
+      if (vMatch) parsed.vragen = vMatch[1].replace(/###.*/, "").trim();
+    } else {
+      // 2. Vangnet voor eventuele oude of half-afgedrukte [LOG_EINDE|...] regels
+      const fallbackTag = replyText.match(/\[?LOG_EINDE\|([^\]]*)\]?/i);
+      const pipeFallback = replyText.match(/\n([^\n]*\|vragen=[^\n]*\]?)/i);
 
-      replyText = replyText.replace(/\[LOG_EINDE\|[^\]]*\]?/gi, "").trim();
+      if (fallbackTag) {
+        rondeAfgerond = true;
+        fallbackTag[1].split("|").forEach((pair) => {
+          const idx = pair.indexOf("=");
+          if (idx === -1) return;
+          const key = pair.slice(0, idx).trim().toLowerCase();
+          const val = pair.slice(idx + 1).trim();
+          if (key === "score") parsed.score = val;
+          if (key === "stappen") parsed.stappen = val;
+          if (key === "vragen") parsed.vragen = val;
+        });
+        replyText = replyText.replace(/\[?LOG_EINDE\|[\s\S]*/i, "").trim();
+      } else if (pipeFallback) {
+        rondeAfgerond = true;
+        const line = pipeFallback[1];
+        const vIdx = line.toLowerCase().indexOf("|vragen=");
+        if (vIdx !== -1) {
+          parsed.stappen = line.slice(0, vIdx).trim();
+          parsed.vragen = line.slice(vIdx + 8).replace(/\]\s*$/, "").trim();
+        }
+        replyText = replyText.replace(pipeFallback[0], "").trim();
+      }
+    }
 
+    // 3. Extra vangnet: als de AI de eindscore-zin gaf maar het log-blokje helemaal vergat
+    const scoreSentence = replyText.match(/Je had\s+(\d+)\s+van de\s+(\d+)\s+(?:vragen|woordjes)\s+in\s+[ée]{2}n\s+keer\s+goed/i);
+    if (scoreSentence) {
+      rondeAfgerond = true;
+      if (!parsed.score) {
+        parsed.score = `${scoreSentence[1]}/${scoreSentence[2]}`;
+      }
+    }
+
+    if (rondeAfgerond) {
       let onderwerpenStr = "";
       if (isGrammatica) {
         const uniek = [];
@@ -836,7 +871,7 @@ async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
 }
 
 // ============================================================================
-// PROMPTS (MET STRIKTE ONDERWERP-BEWAKING TEGEN KLETSEN & SCHELDWOORDEN)
+// PROMPTS (MET SIMPEL ###LOG### BLOKJE ZONDER HAAKJES)
 // ============================================================================
 function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
   const richtingInstructie =
@@ -890,8 +925,12 @@ EXACTE BESLISBOOM:
 3. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
    - Noem duidelijk de score: **"Je had [A] van de ${words.length} woordjes in één keer goed!"**
    - Geef een kort compliment.
-   - Zet helemaal onderaan jouw bericht op een aparte regel EXACT deze onzichtbare log-code (gebruik geen \`|\` binnen de teksten zelf, gebruik \`;\` tussen meerdere items):
-     \`[LOG_EINDE|score=[A]/${words.length}|stappen=[tel hoeveel fouten in ronde 1 werden opgelost bij welke stap, bijv: Na voorbeeldzin goed: 2x; Na meerkeuze goed: 1x; 3x fout: 1x — of 'Geen fouten']|vragen=[noem per fout woord uit ronde 1 EXACT het woordpaar uit de lijst + het 1e foute antwoord van de leerling, bijv: la vaca (de koe) -> fout: "la casa" — of 'Geen']]\``;
+   - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
+###LOG###
+SCORE: [A]/${words.length}
+STAPPEN: [bijv: Na voorbeeldzin goed: 2x; Na meerkeuze goed: 1x — of Geen fouten]
+VRAGEN: [bijv: la vaca (de koe) -> fout: "la casa"; el cuchillo -> fout: "el tenedor" — of Geen]
+###EINDE###`;
 }
 
 function buildGrammaticaPrompt(vak, jaar, questions, stepPlans, leerlingNaam) {
@@ -980,8 +1019,12 @@ EXACTE BESLISBOOM:
 5. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
    - Noem duidelijk de score: **"Je had [A] van de ${questions.length} vragen in één keer goed!"**
    - Geef een kort compliment.
-   - Zet helemaal onderaan jouw bericht op een aparte regel EXACT deze onzichtbare log-code (gebruik geen \`|\` binnen de teksten zelf, gebruik \`;\` tussen meerdere items):
-     \`[LOG_EINDE|score=[A]/${questions.length}|stappen=[tel alle fouten per stap bij elkaar op en gebruik EXACT de opgegeven Dashboard-label van elke foute stap + ': ' + aantal + 'x', gescheiden door ';'. Zet dezelfde stap NOOIT twee keer in dit lijstje! — of 'Geen fouten']|vragen=[noem per foute hoofdvraag de vraag + wat de leerling als 1e fout antwoord typte, bijv: Nosotros ______ (estudiar) -> fout: "estudio" — of 'Geen']]\``;
+   - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
+###LOG###
+SCORE: [A]/${questions.length}
+STAPPEN: [tel alle fouten per stap bij elkaar op met exact het Dashboard-label + ': ' + aantal + 'x', gescheiden door ';'. Zet dezelfde stap nooit twee keer! — of Geen fouten]
+VRAGEN: [noem per foute hoofdvraag de vraag + 1e foute antwoord, bijv: Nosotros ______ (estudiar) -> fout: "estudio" — of Geen]
+###EINDE###`;
 }
 
 // ============================================================================
