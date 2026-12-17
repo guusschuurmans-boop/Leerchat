@@ -715,7 +715,6 @@ app.post("/api/chat", async (req, res) => {
     let rondeAfgerond = false;
     const parsed = { score: "", stappen: "", vragen: "" };
 
-    // 1. Nieuw, robuust ###LOG### formaat uitlezen en weghalen
     const hashLogIdx = replyText.search(/###\s*LOG\s*###/i);
     if (hashLogIdx !== -1) {
       rondeAfgerond = true;
@@ -728,36 +727,9 @@ app.post("/api/chat", async (req, res) => {
       if (sMatch) parsed.score = sMatch[1].replace(/###.*/, "").trim();
       if (stMatch) parsed.stappen = stMatch[1].replace(/###.*/, "").trim();
       if (vMatch) parsed.vragen = vMatch[1].replace(/###.*/, "").trim();
-    } else {
-      // 2. Vangnet voor eventuele oude of half-afgedrukte [LOG_EINDE|...] regels
-      const fallbackTag = replyText.match(/\[?LOG_EINDE\|([^\]]*)\]?/i);
-      const pipeFallback = replyText.match(/\n([^\n]*\|vragen=[^\n]*\]?)/i);
-
-      if (fallbackTag) {
-        rondeAfgerond = true;
-        fallbackTag[1].split("|").forEach((pair) => {
-          const idx = pair.indexOf("=");
-          if (idx === -1) return;
-          const key = pair.slice(0, idx).trim().toLowerCase();
-          const val = pair.slice(idx + 1).trim();
-          if (key === "score") parsed.score = val;
-          if (key === "stappen") parsed.stappen = val;
-          if (key === "vragen") parsed.vragen = val;
-        });
-        replyText = replyText.replace(/\[?LOG_EINDE\|[\s\S]*/i, "").trim();
-      } else if (pipeFallback) {
-        rondeAfgerond = true;
-        const line = pipeFallback[1];
-        const vIdx = line.toLowerCase().indexOf("|vragen=");
-        if (vIdx !== -1) {
-          parsed.stappen = line.slice(0, vIdx).trim();
-          parsed.vragen = line.slice(vIdx + 8).replace(/\]\s*$/, "").trim();
-        }
-        replyText = replyText.replace(pipeFallback[0], "").trim();
-      }
     }
 
-    // 3. Extra vangnet: als de AI de eindscore-zin gaf maar het log-blokje helemaal vergat
+    // Extra vangnet: als de AI de eindscore-zin gaf maar het LOG-blokje vergat
     const scoreSentence = replyText.match(/Je had\s+(\d+)\s+van de\s+(\d+)\s+(?:vragen|woordjes)\s+in\s+[ée]{2}n\s+keer\s+goed/i);
     if (scoreSentence) {
       rondeAfgerond = true;
@@ -823,7 +795,7 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP (0.45s SNELHEID MET 3-TRAPS MODEL BACK-UP)
+// VERTEX AI AANROEP
 // ============================================================================
 async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
   const ai = await getVertexClient();
@@ -871,7 +843,7 @@ async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
 }
 
 // ============================================================================
-// PROMPTS (MET SIMPEL ###LOG### BLOKJE ZONDER HAAKJES)
+// PROMPTS
 // ============================================================================
 function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
   const richtingInstructie =
@@ -892,7 +864,7 @@ ONDERWERP-BEWAKING (STRIKT — HEEL BELANGRIJK):
 - Als de leerling iets schrijft dat géén antwoord op het huidige woordje is — bijvoorbeeld vragen hoe je andere woorden of scheldwoorden zegt ("hoe zeg je ..."), een gesprekje aanknopen in het ${vak} of Nederlands, om huiswerk voor een ander vak vragen, of flauwe opmerkingen maken:
   * Geef NOOIT antwoord op dat zijspoor en vertaal NOOIT losse woorden of scheldwoorden buiten de lijst!
   * Zeg kort en vriendelijk: *"Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"*
-  * Herhaal direct daarna op een nieuwe regel de openstaande vraag voor het huidige woordje (zonder een poging verder te gaan).
+  * Herhaal direct daarna op een nieuwe regel de openstaande vraag voor het huidige woordje.
 - Zodra de ronde definitief is afgerond: reageer op verdere berichten alleen nog met *"Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan."*
 
 ALGEMENE REGELS:
@@ -901,7 +873,6 @@ ALGEMENE REGELS:
 - **ZORG VOOR EERLIJK NAKIJKWERK:** Vergelijk het antwoord eerst heel zorgvuldig met de WOORDENLIJST. Reken een goed antwoord NOOIT fout!
 - **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord fout is, begin dan altijd eerst duidelijk met zeggen dat het nog niet goed is (bijv. *"Helaas, dat is nog niet goed."*).
 - **OVERZICHTELIJKE OPMAAK:** Zet reactie, hintzin/meerkeuze en het herhalen van de vraag netjes op **aparte regels onder elkaar** (met witregels ertussen).
-- **NOOIT VERTALING BIJ DE VOORBEELDZIN:** Zet achter de voorbeeldzin in het ${vak} **NOOIT** een Nederlandse vertaling tussen haakjes (dus GEEN "(De wortel is oranje)" erachter zetten!) en verklap het goede antwoord op geen enkele manier!
 
 RICHTING:
 ${richtingInstructie}
@@ -928,8 +899,8 @@ EXACTE BESLISBOOM:
    - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
 ###LOG###
 SCORE: [A]/${words.length}
-STAPPEN: [bijv: Na voorbeeldzin goed: 2x; Na meerkeuze goed: 1x — of Geen fouten]
-VRAGEN: [bijv: la vaca (de koe) -> fout: "la casa"; el cuchillo -> fout: "el tenedor" — of Geen]
+STAPPEN: [tel hoeveel fouten in ronde 1 werden opgelost bij welke stap, bijv: Na voorbeeldzin goed: 2x; Na meerkeuze goed: 1x; 3x fout: 1x — of 'Geen fouten']
+VRAGEN: [noem per fout woord uit ronde 1 EXACT het woordpaar uit de lijst + het 1e foute antwoord van de leerling, bijv: la vaca (de koe) -> fout: "la casa" — of 'Geen']
 ###EINDE###`;
 }
 
@@ -975,15 +946,13 @@ ALGEMENE REGELS:
 - Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
 - Gebruik alleen de vragen uit de VRAGENLIJST (1 t/m ${questions.length}).
 - **ZORG VOOR EERLIJK NAKIJKWERK (HEEL BELANGRIJK):** Vergelijk het antwoord van de leerling bij elke hoofdvraag EERST heel nauwkeurig met het Goed antwoord uit de VRAGENLIJST. Reken zowel het losse vervoegde/ingevulde woord als de volledige zin met dat goede woord erin GOED! Reken een goed antwoord NOOIT fout.
-- **VOLG STAPPEN & INVUL-AANWIJZINGEN EXACT:** Stel altijd de exacte stapvragen van de docent (verzin geen andere stappen als er een stappenplan staat!). Staat er in een Stap-vraag een invul-opdracht zoals \`[uur]\` of een voorwaarde zoals *"sla stap 5 over"*, voer die opdracht dan netjes uit (vul bijv. \`8\` in op de plek van \`[uur]\` en sla de vervolgstap over als die voorwaarde geldt).
-- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord echt fout is, begin dan ALTIJD eerst vriendelijk maar duidelijk met zeggen dat het niet goed is (bijv. *"Helaas, dat is nog niet goed."*), voordat je de feedback of de stap geeft!
-- **OVERZICHTELIJKE OPMAAK (ONDER ELKAAR):** Zet reactie/uitleg, de **Vraag:** en de **Stap X:** altijd op **aparte regels onder elkaar** (met witregels ertussen), NOOIT op één lange regel achter elkaar! Gebruik altijd het woord **Vraag:** (dus NOOIT "Zin:") en toon het Dashboard-label nooit aan de leerling. Gebruik ook nooit labels als "Feedback 2:" voor je tekst.
+- **STRIKTE SCHEIDING TUSSEN HOOFDVRAAG EN STAPPEN (HEEL BELANGRIJK):**
+  * Wanneer je een nieuwe hoofdvraag stelt (volgens Regel 0), toon dan **ALLEEN** het nummer en de opgave uit de VRAGENLIJST. Het is **TEN STRENGSTE VERBODEN** om in datzelfde bericht alvast "Stap 1:" of een hint te geven! Wacht altijd eerst op het antwoord van de leerling op die hoofdvraag.
+  * Pas als de leerling op de hoofdvraag een fout antwoord geeft, zeg je dat het nog niet goed is en start je met **Stap 1:**.
+- **VOLG STAPPEN EXACT:** Stel altijd de exacte stapvragen van de docent. Voer invul-opdrachten zoals \`[uur]\` netjes uit.
+- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord fout is, begin dan ALTIJD eerst duidelijk met zeggen dat het niet goed is (bijv. *"Helaas, dat is nog niet goed."*).
+- **OVERZICHTELIJKE OPMAAK:** Zet reactie/uitleg, de **Vraag:** en de **Stap X:** op **aparte regels onder elkaar** (met witregels ertussen). Gebruik altijd het woord **Vraag:** (nooit "Zin:") en toon het Dashboard-label nooit aan de leerling.
 - **FEEDBACK GEHEIM HOUDEN TOT EEN FOUT:** Geef de hint/feedback (en een eventueel \`[PLAATJE: ...]\`) NOOIT alvast bij de eerste keer dat je Stap X stelt — toon die pas ná een fout antwoord op Stap X!
-- **FEEDBACK UITVOEREN, PLAATJES & NETJES OPMAKEN:**
-  * Staat er een code zoals \`[PLAATJE: bestandsnaam.png]\` in een Hint/Feedback? Neem dat \`[PLAATJE: ...]\` stukje dan **EXACT letterlijk teken-voor-teken** over in jouw bericht.
-  * Is een hint/feedback geschreven als opdracht aan jou (zoals *"Geef de stam en de uitgang..."*)? Voer die opdracht dan **ZELF** concreet uit voor het woord van deze vraag — lees een instructie tussen haakjes nooit hardop voor!
-  * Staat er een rijtje met \`|\` in de feedback? Zet elk rijtje super netjes onder elkaar op losse regels, zonder aan te wijzen welke van het rijtje goed is.
-- **NOOIT VERKEERDE FEEDBACK:** Geef bij Stap X alleen de hint van precies Stap X (nooit die van een andere stap).
 
 VRAGENLIJST:
 ${vragenTekst}
@@ -993,28 +962,28 @@ ${plannenTekst}
 
 EXACTE BESLISBOOM:
 
-0. NIEUWE HOOFDVRAAG TONEN (aan het begin bij Vraag 1, én telkens wanneer je doorgaat naar een volgende hoofdvraag):
-   - Toon ALLEEN het nummer en de opgave uit VRAGENLIJST:
+0. HOOFDVRAAG TONEN (aan het begin bij Vraag 1, én telkens wanneer je doorgaat naar een volgende hoofdvraag):
+   - Toon ALLEEN:
      **Vraag [nummer] van ${questions.length}:**
      [exacte Vraag uit de VRAGENLIJST]
    - **VERBODEN:** Zet hier nog GEEN Stap 1 bij en geef nog GEEN hint! Wacht eerst op het antwoord van de leerling.
 
 1. NAKIJKEN VAN DE HOOFDVRAAG (pas NADAT de leerling op de hoofdvraag heeft geantwoord!):
-   - **GOED in 1x?** (vergeten hoofdletter/punt = goed; accent vergeten = goed rekenen maar wel noemen) → 1 kort compliment en stel daaronder op een nieuwe regel de volgende hoofdvraag volgens Regel 0 (dus zónder alvast Stap 1 te stellen!).
+   - **GOED in 1x?** (vergeten hoofdletter/punt = goed; accent vergeten = goed rekenen maar wel noemen) → 1 kort compliment en stel daaronder op een nieuwe regel de volgende hoofdvraag volgens Regel 0.
    - **FOUT** (of "weet ik niet" / "?") → Tel deze vraag als fout voor de eerste ronde (onthoud vraag + fout antwoord!). Zeg eerst duidelijk dat het nog niet goed is (verklap het eindantwoord NIET), zet **Vraag:** [de opgave] erbij en stel daaronder **Stap 1:**.
 
 2. BIJ ELKE STAP X (Stap 1, Stap 2, ..., tot de laatste stap):
-   - **GOED?** → 1 kort compliment, op een nieuwe regel **Vraag:** [de opgave], en daaronder **Stap [X+1]:** (tenzij deze stap zegt dat de vervolgstap overgeslagen wordt).
+   - **GOED?** → 1 kort compliment, op een nieuwe regel **Vraag:** [de opgave], en daaronder **Stap [X+1]:**.
    - **1e keer FOUT op Stap X?** → Onthoud deze fout op **Stap X** voor het docent-logboek. Zeg eerst duidelijk dat het nog niet goed is, geef op een nieuwe regel de hint/feedback van Stap X (incl. eventueel \`[PLAATJE: ...]\`), zet daaronder **Vraag:** [de opgave] en stel daaronder de vraag van **Stap X** opnieuw! (Verhoog het stapnummer HIERBIJ NOOIT!).
-   - **2e keer FOUT op Stap X?** → Zeg duidelijk dat het nog niet goed is, geef het **goede antwoord van Stap X** mét **1 à 2 zinnen duidelijke uitleg WAAROM** dat het goede antwoord is voor dit woord/deze opgave, en stel daaronder op een nieuwe regel **Stap [X+1]:**.
+   - **2e keer FOUT op Stap X?** → Zeg duidelijk dat het nog niet goed is, geef het **goede antwoord van Stap X** mét 1 à 2 zinnen uitleg WAAROM, en stel daaronder op een nieuwe regel **Stap [X+1]:**.
 
-3. NA DE ALLERLAATSTE STAP (of als een stap aangaf de laatste stap over te slaan):
+3. NA DE ALLERLAATSTE STAP:
    - Heeft de leerling het eindantwoord al getypt? → Compliment en door naar de volgende hoofdvraag (volgens Regel 0!) of de Herhaalronde.
-   - Nog niet getypt? → Vraag op een nieuwe regel: *"Wat is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + korte uitleg waarom + door).
+   - Nog niet getypt? → Vraag op een nieuwe regel: *"What is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + uitleg + door).
 
 4. VERPLICHTE HERHAALRONDE (direct na Vraag ${questions.length}):
    - Waren er vragen die NIET in 1x goed gingen? Sluit nog NIET af! Zeg kort: *"Je hebt alle vragen gehad! We herhalen nu nog even de [Z] vraag/vragen die net lastig waren."*
-   - Stel meteen **Herhaalronde — Vraag 1 van [Z]:** (alleen de opgave, nog géén Stap 1!). Gaat het dan weer fout, help dan weer kort door de stappen tot alle [Z] herhaalvragen geweest zijn.
+   - Stel meteen **Herhaalronde — Vraag 1 van [Z]:** (volgens Regel 0, dus alleen de opgave!). Gaat het dan weer fout, help dan kort door de stappen.
 
 5. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
    - Noem duidelijk de score: **"Je had [A] van de ${questions.length} vragen in één keer goed!"**
@@ -1022,8 +991,8 @@ EXACTE BESLISBOOM:
    - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
 ###LOG###
 SCORE: [A]/${questions.length}
-STAPPEN: [tel alle fouten per stap bij elkaar op met exact het Dashboard-label + ': ' + aantal + 'x', gescheiden door ';'. Zet dezelfde stap nooit twee keer! — of Geen fouten]
-VRAGEN: [noem per foute hoofdvraag de vraag + 1e foute antwoord, bijv: Nosotros ______ (estudiar) -> fout: "estudio" — of Geen]
+STAPPEN: [tel alle fouten per stap bij elkaar op met exact het Dashboard-label + ': ' + aantal + 'x', gescheiden door ';'. Zet dezelfde stap nooit twee keer! — of 'Geen fouten']
+VRAGEN: [noem per foute hoofdvraag de vraag + 1e foute antwoord, bijv: Nosotros ______ (estudiar) -> fout: "estudio" — of 'Geen']
 ###EINDE###`;
 }
 
