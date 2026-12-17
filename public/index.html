@@ -93,6 +93,7 @@
     .chat-input-row { display: flex; gap: 8px; }
     .chat-input-row input { flex: 1; padding: 12px 14px; border: 2px solid var(--border); border-radius: 10px; font-size: 1rem; outline: none; }
     .chat-input-row input:focus { border-color: var(--primary); }
+    .chat-input-row input:disabled { background: #f1f5f9; color: var(--text-muted); cursor: not-allowed; }
     .chat-input-row button { padding: 12px 20px; background: var(--primary); color: white; border: none; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
     .chat-input-row button:disabled { background: #cbd5e1; cursor: not-allowed; }
     .round-finished-bar { background: #dcfce7; border: 1px solid #86efac; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; font-weight: 600; color: #166534; }
@@ -419,17 +420,17 @@
           <div class="kpi-card">
             <div class="kpi-label">Gemiddelde score</div>
             <div id="detailAvgScore" class="kpi-value">-</div>
-            <div class="kpi-sub">over alle onderwerpen</div>
+            <div id="detailAvgScoreSub" class="kpi-sub">over alle onderwerpen</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Totale oefentijd</div>
             <div id="detailTotalTime" class="kpi-value">-</div>
-            <div class="kpi-sub">afgeronde rondes</div>
+            <div id="detailTotalTimeSub" class="kpi-sub">afgeronde rondes</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Keer weggeklikt</div>
             <div id="detailTotalLeaves" class="kpi-value">-</div>
-            <div class="kpi-sub">totaal over alle rondes</div>
+            <div id="detailTotalLeavesSub" class="kpi-sub">totaal over alle rondes</div>
           </div>
         </div>
 
@@ -1208,6 +1209,7 @@
       chatMessages.innerHTML = "";
       appendMessage("ai", firstAiReply);
       chatInput.value = "";
+      chatInput.placeholder = "Typ hier zelf je antwoord...";
       chatInput.disabled = false;
       chatSendBtn.disabled = false;
       chatInput.focus();
@@ -1222,7 +1224,9 @@
         btn.type = "button";
         btn.className = "char-btn";
         btn.textContent = ch;
-        btn.addEventListener("click", () => insertCharAtCursor(ch));
+        btn.addEventListener("click", () => {
+          if (!state.isRoundFinished && !state.isAiBusy) insertCharAtCursor(ch);
+        });
         specialCharsBar.appendChild(btn);
       });
       specialCharsBar.classList.remove("hidden");
@@ -1242,7 +1246,7 @@
 
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (state.isAiBusy) return;
+      if (state.isAiBusy || state.isRoundFinished) return;
       const userText = chatInput.value.trim();
       if (!userText) return;
       chatError.textContent = "";
@@ -1294,6 +1298,7 @@
           if (data.rondeAfgerond) {
             state.isRoundFinished = true;
             roundFinishedBar.classList.remove("hidden");
+            chatInput.placeholder = "Oefening afgerond! Kies hierboven een nieuwe oefening.";
           }
         } else {
           chatError.textContent = data.error || "Er ging iets mis bij het ophalen van een antwoord.";
@@ -1309,8 +1314,8 @@
 
     function setChatBusy(busy) {
       state.isAiBusy = busy;
-      chatSendBtn.disabled = busy;
-      chatInput.disabled = busy;
+      chatSendBtn.disabled = busy || state.isRoundFinished;
+      chatInput.disabled = busy || state.isRoundFinished;
       if (busy) {
         const typing = document.createElement("div");
         typing.id = "typingIndicator";
@@ -1339,7 +1344,6 @@
       safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
       safe = safe.replace(/\*(.+?)\*/g, "<em>$1</em>");
 
-      // Afbeeldingen laden vanuit Supabase Storage ('plaatjes' bucket)
       safe = safe.replace(/\[PLAATJE:\s*([^\]]+?)\s*\]/gi, (match, filename) => {
         const cleanName = filename.replace(/[^a-zA-Z0-9._\-\/ ]/g, "").trim();
         if (!cleanName || cleanName.includes("..")) return "";
@@ -1358,7 +1362,7 @@
     }
 
     // =========================================================================
-    // DOCENT-DASHBOARD (ZONDER 'ALLE KLASSEN' & ZONDER 'ALLE HOOFDSTUKKEN')
+    // DOCENT-DASHBOARD
     // =========================================================================
     function extractYearNum(str) {
       const m = String(str || "").match(/\d/);
@@ -1425,7 +1429,6 @@
     function renderDashboardFilters() {
       if (!state.dashData) return;
 
-      // 0. Vak
       const vakSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => vakSet.add(v.naam));
@@ -1455,7 +1458,6 @@
         state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
       }
 
-      // 1. Klassen (ZONDER 'Alle klassen')
       const klassenSet = new Set();
       state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
       const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -1491,7 +1493,6 @@
 
       const targetYearNum = extractYearNum(state.dashKlas);
 
-      // 2. Onderdeel
       dashOnderdeelRow.classList.remove("hidden");
       const onderdelen = ["Grammatica", "Woordjes"];
       if (!state.dashOnderdeel) state.dashOnderdeel = "Grammatica";
@@ -1510,7 +1511,6 @@
         dashOnderdeelPills.appendChild(btn);
       });
 
-      // 3. Periodes (ZONDER 'Alle periodes')
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -1561,7 +1561,6 @@
           dashPeriodePills.appendChild(btn);
         });
 
-        // 4. Onderwerpen / Hoofdstukken (ZONDER 'Alle hoofdstukken / onderwerpen')
         const prefix = state.dashOnderdeel === "Woordjes" ? "4. Kies hoofdstuk" : "4. Kies onderwerp";
         dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
         dashOnderwerpRow.classList.remove("hidden");
