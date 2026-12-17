@@ -668,7 +668,7 @@ app.post("/api/start-grammatica", async (req, res) => {
     });
 
     const systemPrompt = buildGrammaticaPrompt(data.vak, data.jaar, geselecteerd, stepPlans, data.naam);
-    const startTrigger = `Start de oefening met ${data.naam}. Stel direct Vraag 1 van ${geselecteerd.length} (zonder 'Ronde 1' ervoor).`;
+    const startTrigger = `Start de oefening met ${data.naam}. Toon ALLEEN **Vraag 1 van ${geselecteerd.length}:** uit de vragenlijst en wacht op het antwoord van ${data.naam} (stel nu nog géén Stap 1!).`;
     const initialContents = [{ role: "user", parts: [{ text: startTrigger }] }];
 
     const aiRes = await callVertexGemini(systemPrompt, initialContents, "LOW");
@@ -938,8 +938,14 @@ ${plannenTekst}
 
 EXACTE BESLISBOOM:
 
-1. HOOFDVRAAG (begin direct met **Vraag 1 van ${questions.length}:** enz. — geen "Ronde 1"):
-   - **GOED in 1x?** (vergeten hoofdletter/punt = goed; accent vergeten = goed rekenen maar wel noemen) → 1 kort compliment en op een nieuwe regel de volgende hoofdvraag.
+0. NIEUWE HOOFDVRAAG TONEN (aan het begin bij Vraag 1, én telkens wanneer je doorgaat naar een volgende hoofdvraag):
+   - Toon ALLEEN het nummer en de opgave uit VRAGENLIJST:
+     **Vraag [nummer] van ${questions.length}:**
+     [exacte Vraag uit de VRAGENLIJST]
+   - **VERBODEN:** Zet hier nog GEEN Stap 1 bij en geef nog GEEN hint! Wacht eerst op het antwoord van de leerling.
+
+1. NAKIJKEN VAN DE HOOFDVRAAG (pas NADAT de leerling op de hoofdvraag heeft geantwoord!):
+   - **GOED in 1x?** (vergeten hoofdletter/punt = goed; accent vergeten = goed rekenen maar wel noemen) → 1 kort compliment en stel daaronder op een nieuwe regel de volgende hoofdvraag volgens Regel 0 (dus zónder alvast Stap 1 te stellen!).
    - **FOUT** (of "weet ik niet" / "?") → Tel deze vraag als fout voor de eerste ronde (onthoud vraag + fout antwoord!). Zeg eerst duidelijk dat het nog niet goed is (verklap het eindantwoord NIET), zet **Vraag:** [de opgave] erbij en stel daaronder **Stap 1:**.
 
 2. BIJ ELKE STAP X (Stap 1, Stap 2, ..., tot de laatste stap):
@@ -948,12 +954,12 @@ EXACTE BESLISBOOM:
    - **2e keer FOUT op Stap X?** → Zeg duidelijk dat het nog niet goed is, geef het **goede antwoord van Stap X** mét **1 à 2 zinnen duidelijke uitleg WAAROM** dat het goede antwoord is voor dit woord/deze opgave, en stel daaronder op een nieuwe regel **Stap [X+1]:**.
 
 3. NA DE ALLERLAATSTE STAP (of als een stap aangaf de laatste stap over te slaan):
-   - Heeft de leerling het eindantwoord al getypt? → Compliment en door.
+   - Heeft de leerling het eindantwoord al getypt? → Compliment en door naar de volgende hoofdvraag (volgens Regel 0!) of de Herhaalronde.
    - Nog niet getypt? → Vraag op een nieuwe regel: *"Wat is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + korte uitleg waarom + door).
 
 4. VERPLICHTE HERHAALRONDE (direct na Vraag ${questions.length}):
    - Waren er vragen die NIET in 1x goed gingen? Sluit nog NIET af! Zeg kort: *"Je hebt alle vragen gehad! We herhalen nu nog even de [Z] vraag/vragen die net lastig waren."*
-   - Stel meteen **Herhaalronde — Vraag 1 van [Z]:**. Gaat het dan weer fout, help dan weer kort door de stappen tot alle [Z] herhaalvragen geweest zijn.
+   - Stel meteen **Herhaalronde — Vraag 1 van [Z]:** (alleen de opgave, nog géén Stap 1!). Gaat het dan weer fout, help dan weer kort door de stappen tot alle [Z] herhaalvragen geweest zijn.
 
 5. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
    - Noem duidelijk de score: **"Je had [A] van de ${questions.length} vragen in één keer goed!"**
