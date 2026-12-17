@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT) || 8080;
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
 const VERTEX_LOCATION = (process.env.VERTEX_LOCATION || "global").trim();
-const VERTEX_MODEL = (process.env.VERTEX_MODEL || "gemini-3.1-flash-lite").trim();
+const VERTEX_MODEL = (process.env.VERTEX_MODEL || "gemini-3.5-flash-lite").trim();
 
 const ONLINE_MINUTEN = 3;
 const MAX_AI_AANROEPEN_PER_UUR = 500;
@@ -562,7 +562,7 @@ app.post("/api/start-woordjes", async (req, res) => {
     const startTrigger = `Start de overhoring met ${data.naam}. Stel direct Woord 1 van ${geselecteerd.length} (zonder 'Ronde 1' ervoor).`;
     const initialContents = [{ role: "user", parts: [{ text: startTrigger }] }];
 
-    const aiRes = await callVertexGemini(systemPrompt, initialContents);
+    const aiRes = await callVertexGemini(systemPrompt, initialContents, "MINIMAL");
     if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
     return res.json({
@@ -671,7 +671,7 @@ app.post("/api/start-grammatica", async (req, res) => {
     const startTrigger = `Start de oefening met ${data.naam}. Stel direct Vraag 1 van ${geselecteerd.length} (zonder 'Ronde 1' ervoor).`;
     const initialContents = [{ role: "user", parts: [{ text: startTrigger }] }];
 
-    const aiRes = await callVertexGemini(systemPrompt, initialContents);
+    const aiRes = await callVertexGemini(systemPrompt, initialContents, "LOW");
     if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
     return res.json({
@@ -707,7 +707,8 @@ app.post("/api/chat", async (req, res) => {
     const history = Array.isArray(data.history) ? [...data.history] : [];
     history.push({ role: "user", parts: [{ text: String(data.userMessage || "") }] });
 
-    const aiRes = await callVertexGemini(systemPrompt, history);
+    const thinkingLevel = isGrammatica ? "LOW" : "MINIMAL";
+    const aiRes = await callVertexGemini(systemPrompt, history, thinkingLevel);
     if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
     let replyText = aiRes.text;
@@ -787,22 +788,28 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP (TEMPERATURE 1.0 + LOW THINKING + 8192 TOKENS VOOR MAXIMALE NAUWKEURIGHEID)
+// VERTEX AI AANROEP (0.45s SNELHEID MET 3-TRAPS MODEL BACK-UP)
 // ============================================================================
-async function callVertexGemini(systemPrompt, contents) {
+async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
   const ai = await getVertexClient();
-  const pogingen = [VERTEX_MODEL, VERTEX_MODEL];
+  const pogingen = [
+    { model: VERTEX_MODEL, waitMs: 800 },
+    { model: VERTEX_MODEL, waitMs: 1200 },
+    { model: "gemini-3.1-flash-lite", waitMs: 1200 },
+    { model: "gemini-3-flash-preview", waitMs: 0 }
+  ];
 
   for (let i = 0; i < pogingen.length; i++) {
+    const stap = pogingen[i];
     try {
       const response = await ai.models.generateContent({
-        model: pogingen[i],
+        model: stap.model,
         contents: contents,
         config: {
           systemInstruction: systemPrompt,
           temperature: 1.0,
           maxOutputTokens: 8192,
-          thinkingConfig: { thinkingLevel: "LOW" }
+          thinkingConfig: { thinkingLevel: thinkingLevel }
         }
       });
 
@@ -815,14 +822,14 @@ async function callVertexGemini(systemPrompt, contents) {
 
       if (text) return { ok: true, text };
     } catch (err) {
-      console.error(`Vertex AI poging ${i + 1} (${pogingen[i]}) mislukt:`, err.message);
+      console.error(`Vertex AI poging ${i + 1} (${stap.model}) mislukt:`, err.message);
       if (i === pogingen.length - 1) {
         return {
           ok: false,
           error: "De AI-server is heel even druk. Probeer je bericht over een paar seconden nog eens!"
         };
       }
-      await new Promise((r) => setTimeout(r, 500));
+      if (stap.waitMs > 0) await new Promise((r) => setTimeout(r, stap.waitMs));
     }
   }
   return { ok: false, error: "Geen antwoord ontvangen van Vertex AI." };
