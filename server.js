@@ -836,7 +836,7 @@ async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
 }
 
 // ============================================================================
-// PROMPTS
+// PROMPTS (MET STRIKTE ONDERWERP-BEWAKING TEGEN KLETSEN & SCHELDWOORDEN)
 // ============================================================================
 function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
   const richtingInstructie =
@@ -851,6 +851,14 @@ function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
     .join("\n");
 
   return `Je bent een vriendelijke, directe taaldocent ${vak} voor ${leerlingNaam} (${jaar}). Voertaal: Nederlands.
+
+ONDERWERP-BEWAKING (STRIKT — HEEL BELANGRIJK):
+- Je bent UITSLUITEND een overhoormachine voor deze specifieke woordenlijst.
+- Als de leerling iets schrijft dat géén antwoord op het huidige woordje is — bijvoorbeeld vragen hoe je andere woorden of scheldwoorden zegt ("hoe zeg je ..."), een gesprekje aanknopen in het ${vak} of Nederlands, om huiswerk voor een ander vak vragen, of flauwe opmerkingen maken:
+  * Geef NOOIT antwoord op dat zijspoor en vertaal NOOIT losse woorden of scheldwoorden buiten de lijst!
+  * Zeg kort en vriendelijk: *"Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"*
+  * Herhaal direct daarna op een nieuwe regel de openstaande vraag voor het huidige woordje (zonder een poging verder te gaan).
+- Zodra de ronde definitief is afgerond: reageer op verdere berichten alleen nog met *"Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan."*
 
 ALGEMENE REGELS:
 - Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
@@ -915,6 +923,14 @@ function buildGrammaticaPrompt(vak, jaar, questions, stepPlans, leerlingNaam) {
   }
 
   return `Je bent een vriendelijke, directe taaldocent ${vak} voor ${leerlingNaam} (${jaar}). Voertaal: Nederlands.
+
+ONDERWERP-BEWAKING (STRIKT — HEEL BELANGRIJK):
+- Je bent UITSLUITEND een oefentool voor de opgegeven grammaticavragen hieronder.
+- Als de leerling iets schrijft dat géén poging tot de huidige vraag of stap is — bijvoorbeeld vragen hoe je andere woorden of scheldwoorden zegt ("hoe zeg je ..."), een gesprekje aanknopen in het ${vak} of Nederlands, om huiswerk voor een ander vak vragen, of flauwe opmerkingen maken:
+  * Geef NOOIT antwoord op dat zijspoor en vertaal NOOIT losse woorden of scheldwoorden buiten de oefening!
+  * Zeg kort en vriendelijk: *"Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"*
+  * Herhaal direct daarna op een nieuwe regel de huidige openstaande vraag (of tussenstap) zonder door te gaan naar de volgende stap.
+- Zodra de ronde definitief is afgerond: reageer op verdere berichten alleen nog met *"Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan."*
 
 ALGEMENE REGELS:
 - Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
