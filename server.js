@@ -12,17 +12,17 @@ app.use(express.json({ limit: "2mb" }));
 const PORT = Number(process.env.PORT) || 8080;
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
-const VERTEX_LOCATION = (process.env.VERTEX_LOCATION || "europe-west4").trim();
+const VERTEX_LOCATION = (process.env.VERTEX_LOCATION || "global").trim();
+const VERTEX_MODEL = (process.env.VERTEX_MODEL || "gemini-3.1-flash-lite").trim();
 
 const ONLINE_MINUTEN = 3;
 const MAX_AI_AANROEPEN_PER_UUR = 500;
-const MENU_CACHE_MS = 120 * 1000; // 2 minuten snelle cache in geheugen
+const MENU_CACHE_MS = 120 * 1000;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
   auth: { persistSession: false }
 });
 
-// Snelle in-memory caches
 const menuCache = new Map();
 const authCache = new Map();
 const rateLimitMap = new Map();
@@ -787,22 +787,22 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP IN EUROPA (europe-west4, NEDERLAND)
+// VERTEX AI AANROEP (gemini-3.1-flash-lite)
 // ============================================================================
 async function callVertexGemini(systemPrompt, contents) {
   const ai = await getVertexClient();
-  const modellen = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const pogingen = [VERTEX_MODEL, VERTEX_MODEL];
 
-  for (let i = 0; i < modellen.length; i++) {
+  for (let i = 0; i < pogingen.length; i++) {
     try {
       const response = await ai.models.generateContent({
-        model: modellen[i],
+        model: pogingen[i],
         contents: contents,
         config: {
           systemInstruction: systemPrompt,
           temperature: 0.2,
           maxOutputTokens: 2048,
-          thinkingConfig: { thinkingBudget: 0 }
+          thinkingConfig: { thinkingLevel: "LOW" }
         }
       });
 
@@ -815,8 +815,8 @@ async function callVertexGemini(systemPrompt, contents) {
 
       if (text) return { ok: true, text };
     } catch (err) {
-      console.error(`Vertex AI poging ${i + 1} (${modellen[i]}) mislukt:`, err.message);
-      if (i === modellen.length - 1) {
+      console.error(`Vertex AI poging ${i + 1} (${pogingen[i]}) mislukt:`, err.message);
+      if (i === pogingen.length - 1) {
         return {
           ok: false,
           error: "De AI-server is heel even druk. Probeer je bericht over een paar seconden nog eens!"
