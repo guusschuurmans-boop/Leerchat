@@ -787,7 +787,7 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP (HOGE SNELHEID MET MINIMAL THINKING + 8192 TOKENS)
+// VERTEX AI AANROEP (TEMPERATURE 1.0 + LOW THINKING + 8192 TOKENS VOOR MAXIMALE NAUWKEURIGHEID)
 // ============================================================================
 async function callVertexGemini(systemPrompt, contents) {
   const ai = await getVertexClient();
@@ -800,9 +800,9 @@ async function callVertexGemini(systemPrompt, contents) {
         contents: contents,
         config: {
           systemInstruction: systemPrompt,
-          temperature: 0.2,
+          temperature: 1.0,
           maxOutputTokens: 8192,
-          thinkingConfig: { thinkingLevel: "MINIMAL" }
+          thinkingConfig: { thinkingLevel: "LOW" }
         }
       });
 
@@ -848,6 +848,7 @@ function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
 ALGEMENE REGELS:
 - Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
 - Gebruik LETTERLIJK en EXACT de woorden en vertalingen uit de WOORDENLIJST hieronder (1 t/m ${words.length}). Verander woorden nooit zelf en verzin geen eigen synoniemen.
+- **ZORG VOOR EERLIJK NAKIJKWERK:** Vergelijk het antwoord eerst heel zorgvuldig met de WOORDENLIJST. Reken een goed antwoord NOOIT fout!
 - **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord fout is, begin dan altijd eerst duidelijk met zeggen dat het nog niet goed is (bijv. *"Helaas, dat is nog niet goed."*).
 - **OVERZICHTELIJKE OPMAAK:** Zet reactie, hintzin/meerkeuze en het herhalen van de vraag netjes op **aparte regels onder elkaar** (met witregels ertussen).
 - **NOOIT VERTALING BIJ DE VOORBEELDZIN:** Zet achter de voorbeeldzin in het ${vak} **NOOIT** een Nederlandse vertaling tussen haakjes (dus GEEN "(De wortel is oranje)" erachter zetten!) en verklap het goede antwoord op geen enkele manier!
@@ -911,8 +912,9 @@ function buildGrammaticaPrompt(vak, jaar, questions, stepPlans, leerlingNaam) {
 ALGEMENE REGELS:
 - Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
 - Gebruik alleen de vragen uit de VRAGENLIJST (1 t/m ${questions.length}).
+- **ZORG VOOR EERLIJK NAKIJKWERK (HEEL BELANGRIJK):** Vergelijk het antwoord van de leerling bij elke hoofdvraag EERST heel nauwkeurig met het Goed antwoord uit de VRAGENLIJST. Reken zowel het losse vervoegde/ingevulde woord als de volledige zin met dat goede woord erin GOED! Reken een goed antwoord NOOIT fout.
 - **VOLG STAPPEN & INVUL-AANWIJZINGEN EXACT:** Stel altijd de exacte stapvragen van de docent (verzin geen andere stappen als er een stappenplan staat!). Staat er in een Stap-vraag een invul-opdracht zoals \`[uur]\` of een voorwaarde zoals *"sla stap 5 over"*, voer die opdracht dan netjes uit (vul bijv. \`8\` in op de plek van \`[uur]\` en sla de vervolgstap over als die voorwaarde geldt).
-- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als de leerling een fout antwoord geeft (op een hoofdvraag óf op een tussenstap), begin dan ALTIJD eerst vriendelijk maar duidelijk met zeggen dat het niet goed is (bijv. *"Helaas, dat is nog niet goed."*), voordat je de feedback of de stap geeft!
+- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord echt fout is, begin dan ALTIJD eerst vriendelijk maar duidelijk met zeggen dat het niet goed is (bijv. *"Helaas, dat is nog niet goed."*), voordat je de feedback of de stap geeft!
 - **OVERZICHTELIJKE OPMAAK (ONDER ELKAAR):** Zet reactie/uitleg, de **Vraag:** en de **Stap X:** altijd op **aparte regels onder elkaar** (met witregels ertussen), NOOIT op één lange regel achter elkaar! Gebruik altijd het woord **Vraag:** (dus NOOIT "Zin:") en toon het Dashboard-label nooit aan de leerling. Gebruik ook nooit labels als "Feedback 2:" voor je tekst.
 - **FEEDBACK GEHEIM HOUDEN TOT EEN FOUT:** Geef de hint/feedback (en een eventueel \`[PLAATJE: ...]\`) NOOIT alvast bij de eerste keer dat je Stap X stelt — toon die pas ná een fout antwoord op Stap X!
 - **FEEDBACK UITVOEREN, PLAATJES & NETJES OPMAKEN:**
