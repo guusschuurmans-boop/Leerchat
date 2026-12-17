@@ -713,7 +713,7 @@ app.post("/api/chat", async (req, res) => {
     let replyText = aiRes.text;
     let rondeAfgerond = false;
 
-    const logMatch = replyText.match(/\[LOG_EINDE\|([^\]]+)\]/i);
+    const logMatch = replyText.match(/\[LOG_EINDE\|([^\]]+)\]?/i);
     if (logMatch) {
       rondeAfgerond = true;
       const rawPairs = logMatch[1].split("|");
@@ -729,7 +729,7 @@ app.post("/api/chat", async (req, res) => {
         if (key === "vragen") parsed.vragen = val;
       });
 
-      replyText = replyText.replace(/\[LOG_EINDE\|[^\]]+\]/gi, "").trim();
+      replyText = replyText.replace(/\[LOG_EINDE\|[^\]]*\]?/gi, "").trim();
 
       let onderwerpenStr = "";
       if (isGrammatica) {
@@ -787,7 +787,7 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP (gemini-3.1-flash-lite)
+// VERTEX AI AANROEP (HOGE SNELHEID MET MINIMAL THINKING + 8192 TOKENS)
 // ============================================================================
 async function callVertexGemini(systemPrompt, contents) {
   const ai = await getVertexClient();
@@ -801,8 +801,8 @@ async function callVertexGemini(systemPrompt, contents) {
         config: {
           systemInstruction: systemPrompt,
           temperature: 0.2,
-          maxOutputTokens: 2048,
-          thinkingConfig: { thinkingLevel: "LOW" }
+          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingLevel: "MINIMAL" }
         }
       });
 
@@ -829,7 +829,7 @@ async function callVertexGemini(systemPrompt, contents) {
 }
 
 // ============================================================================
-// PROMPTS (INCL. [kort label], [PLAATJE: ...], [uur], NOOIT VERTALING BIJ HINT)
+// PROMPTS
 // ============================================================================
 function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
   const richtingInstructie =
