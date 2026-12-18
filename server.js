@@ -547,6 +547,11 @@ app.post("/api/start-woordjes", async (req, res) => {
     const maxAantal = Number(data.aantalWoorden) || 0;
     const geselecteerd = maxAantal > 0 ? alleWoorden.slice(0, maxAantal) : alleWoorden;
 
+app.get(["/test", "/test.html"], (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "test.html"));
+});
+
+    
     await schrijfNaarLogboek({
       school,
       code: data.code,
