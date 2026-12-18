@@ -361,10 +361,6 @@ app.post("/api/login", async (req, res) => {
       .eq("id", user.id);
 
     authCache.set(`${school}:${code}`, { expiresAt: Date.now() + 6 * 3600 * 1000 });
-
-app.get("/test", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "test.html"));
-});
     
     await schrijfNaarLogboek({
       school,
