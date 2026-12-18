@@ -5,6 +5,7 @@ const { GoogleGenAI } = require("@google/genai");
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
+app.use(express.static(path.join(__dirname, "public"), { index: false }));
 
 // ============================================================================
 // INSTELLINGEN (worden automatisch via Cloud Run omgevingsvariabelen geladen)
@@ -108,19 +109,25 @@ async function fetchAllRows(table, school, orderCol = "id", ascending = true) {
   return all;
 }
 
-function markStudentActive(school, code, bezigMet) {
+async function markStudentActive(school, code, bezigMet) {
   if (!code) return;
-  const nowIso = new Date().toISOString();
-  const payload = { laatst_actief: nowIso };
-  if (bezigMet) payload.bezig_met = bezigMet;
+  try {
+    const nowIso = new Date().toISOString();
+    const payload = { laatst_actief: nowIso };
+    if (bezigMet) payload.bezig_met = bezigMet;
 
-  supabase
-    .from("leerlingen")
-    .update(payload)
-    .eq("school", school)
-    .eq("code", String(code).trim())
-    .then(() => {})
-    .catch(() => {});
+    const { error } = await supabase
+      .from("leerlingen")
+      .update(payload)
+      .eq("school", school)
+      .eq("code", String(code).trim());
+
+    if (error) {
+      console.error("Fout bij markStudentActive:", error.message);
+    }
+  } catch (e) {
+    console.error("Fout bij markStudentActive:", e.message);
+  }
 }
 
 async function controleerEnTelAiLimiet(school, rawCode) {
@@ -152,6 +159,15 @@ async function controleerEnTelAiLimiet(school, rawCode) {
   }
 
   const uurVak = Math.floor(Date.now() / 3600000);
+  // Oude uurtellers opruimen om geheugen schoon te houden
+  if (rateLimitMap.size > 5000) {
+    for (const key of rateLimitMap.keys()) {
+      if (!key.endsWith(`:${uurVak}`)) {
+        rateLimitMap.delete(key);
+      }
+    }
+  }
+
   const rateKey = `${school}:${code}:${uurVak}`;
   const huidig = rateLimitMap.get(rateKey) || 0;
   if (huidig >= MAX_AI_AANROEPEN_PER_UUR) {
@@ -283,7 +299,7 @@ async function getMenuData(school, forceRefresh = false) {
 
 async function schrijfNaarLogboek(entry) {
   try {
-    await supabase.from("logboek").insert({
+    const { error } = await supabase.from("logboek").insert({
       school: entry.school || "dns",
       code: entry.code || "",
       naam: entry.naam || "",
@@ -298,6 +314,9 @@ async function schrijfNaarLogboek(entry) {
       tijdsduur: entry.tijdsduur || "",
       keer_weggeklikt: Number(entry.weggeklikt) || 0
     });
+    if (error) {
+      console.error("Fout bij schrijven logboek:", error.message);
+    }
   } catch (e) {
     console.error("Fout bij schrijven logboek:", e.message);
   }
@@ -350,7 +369,7 @@ app.post("/api/login", async (req, res) => {
     const nieuwAantal = (Number(user.aantal_logins) || 0) + 1;
     const nowIso = new Date().toISOString();
 
-    await supabase
+    const { error: updateErr } = await supabase
       .from("leerlingen")
       .update({
         aantal_logins: nieuwAantal,
@@ -360,8 +379,12 @@ app.post("/api/login", async (req, res) => {
       })
       .eq("id", user.id);
 
+    if (updateErr) {
+      console.error("Login update fout:", updateErr.message);
+    }
+
     authCache.set(`${school}:${code}`, { expiresAt: Date.now() + 6 * 3600 * 1000 });
-    
+
     await schrijfNaarLogboek({
       school,
       code,
@@ -547,11 +570,6 @@ app.post("/api/start-woordjes", async (req, res) => {
     const maxAantal = Number(data.aantalWoorden) || 0;
     const geselecteerd = maxAantal > 0 ? alleWoorden.slice(0, maxAantal) : alleWoorden;
 
-app.get(["/test", "/test.html"], (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "test.html"));
-});
-
-    
     await schrijfNaarLogboek({
       school,
       code: data.code,
@@ -984,7 +1002,7 @@ EXACTE BESLISBOOM:
 
 3. NA DE ALLERLAATSTE STAP:
    - Heeft de leerling het eindantwoord al getypt? → Compliment en door naar de volgende hoofdvraag (volgens Regel 0!) of de Herhaalronde.
-   - Nog niet getypt? → Vraag op een nieuwe regel: *"What is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + uitleg + door).
+   - Nog niet getypt? → Vraag op een nieuwe regel: *"Wat is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + uitleg + door).
 
 4. VERPLICHTE HERHAALRONDE (direct na Vraag ${questions.length}):
    - Waren er vragen die NIET in 1x goed gingen? Sluit nog NIET af! Zeg kort: *"Je hebt alle vragen gehad! We herhalen nu nog even de [Z] vraag/vragen die net lastig waren."*
@@ -1036,6 +1054,10 @@ app.get("/", async (req, res) => {
 });
 
 app.get("/favicon.ico", (req, res) => res.status(204).end());
+
+app.get(["/test", "/test.html"], (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "test.html"));
+});
 
 app.get("/:school", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
