@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -145,6 +146,7 @@
     .student-link:hover { color: var(--primary-hover); }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
     .badge-good { background: #dcfce7; color: #166534; }
+    .badge-live { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .badge-mid { background: #fef3c7; color: #92400e; }
     .badge-low { background: #fee2e2; color: #991b1b; }
     .badge-neutral { background: #f1f5f9; color: #475569; }
@@ -225,19 +227,9 @@
           <div id="hoofdstukOptions" class="options-grid" style="margin-bottom: 20px;"></div>
 
           <div id="woordjesSettings" class="hidden fade-in">
-            <div class="settings-row">
-              <div class="select-group">
-                <label for="richtingSelect">Overhoorrichting</label>
-                <select id="richtingSelect"></select>
-              </div>
-              <div class="select-group">
-                <label for="aantalWoordenSelect">Aantal woordjes</label>
-                <select id="aantalWoordenSelect">
-                  <option value="10">10 woordjes (snelle ronde)</option>
-                  <option value="20">20 woordjes</option>
-                  <option value="0">Alle gekozen woordjes</option>
-                </select>
-              </div>
+            <div class="select-group">
+              <label for="richtingSelect">Overhoorrichting</label>
+              <select id="richtingSelect"></select>
             </div>
             <button id="startWoordjesBtn" class="btn-primary" type="button">Start AI Woordjestrainer &rarr;</button>
             <div id="startWoordjesError" class="error-msg"></div>
@@ -300,7 +292,7 @@
             <div id="dashLastUpdated" class="dash-meta">Gegevens laden...</div>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
-            <span class="live-pill"><span class="status-dot dot-online" style="margin:0"></span> Live (elke 15s)</span>
+            <span class="live-pill"><span class="status-dot dot-online" style="margin:0"></span> Live (elke 5s)</span>
             <button id="refreshDashBtn" class="btn-secondary" type="button">&#128260; Nu verversen</button>
           </div>
         </div>
@@ -455,7 +447,7 @@
         </div>
 
         <div class="panel-card">
-          <div class="panel-title">Alle afgeronde sessies &amp; gemaakte fouten</div>
+          <div class="panel-title">Live &amp; afgeronde sessies &amp; gemaakte fouten</div>
           <div id="detailSessionsList"></div>
         </div>
       </div>
@@ -475,7 +467,14 @@
       frans: ["é", "è", "ê", "ë", "à", "â", "ç", "î", "ï", "ô", "ù", "û"]
     };
 
-    const VAK_ICONS = { spaans: "🇪🇸", duits: "🇩🇪", engels: "🇬🇧", frans: "🇫🇷" };
+    const VAK_ICONS = {
+      spaans: "🇪🇸",
+      duits: "🇩🇪",
+      engels: "🇬🇧",
+      frans: "🇫🇷",
+      latijn: "🏛️",
+      grieks: "🏺"
+    };
 
     const SKEY = (k) => `leerchat_${SCHOOL_SLUG}_${k}`;
 
@@ -561,7 +560,6 @@
 
     const woordjesSettings = document.getElementById("woordjesSettings");
     const richtingSelect = document.getElementById("richtingSelect");
-    const aantalWoordenSelect = document.getElementById("aantalWoordenSelect");
     const startWoordjesBtn = document.getElementById("startWoordjesBtn");
     const startWoordjesError = document.getElementById("startWoordjesError");
 
@@ -725,7 +723,7 @@
         if (dashOpen && !document.hidden && state.rol === "Docent" && !state.isDashFetching) {
           fetchDashboardData(true);
         }
-      }, 15000);
+      }, 5000);
     }
 
     function showLogin() {
@@ -1049,11 +1047,17 @@
 
     function updateRichtingOptions() {
       const vakNaam = state.selectedVak ? state.selectedVak.naam : "Doeltaal";
-      richtingSelect.innerHTML = `
-        <option value="NL-DOEL">Nederlands &rarr; ${escapeHtml(vakNaam)}</option>
-        <option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>
-        <option value="MIX">Mix (beide kanten op)</option>
-      `;
+      const vakLow = vakNaam.toLowerCase();
+      if (vakLow.includes("latijn") || vakLow.includes("grieks")) {
+        richtingSelect.innerHTML = `
+          <option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>
+        `;
+      } else {
+        richtingSelect.innerHTML = `
+          <option value="NL-DOEL">Nederlands &rarr; ${escapeHtml(vakNaam)}</option>
+          <option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>
+        `;
+      }
     }
 
     function renderOnderwerpen() {
@@ -1105,7 +1109,7 @@
       startWoordjesBtn.disabled = true;
       startWoordjesBtn.textContent = "AI-docent voorbereiden...";
       const richting = richtingSelect.value;
-      const aantalWoorden = Number(aantalWoordenSelect.value);
+      const aantalWoorden = 0;
 
       try {
         const res = await fetch("/api/start-woordjes", {
@@ -1639,20 +1643,32 @@
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
 
-      const matchingSessions = state.dashData.sessions.filter((ses) => matchesDashboardFilter(ses, studentCodesInClass, targetYearNum));
+      const allMatching = state.dashData.sessions.filter((ses) => matchesDashboardFilter(ses, studentCodesInClass, targetYearNum));
+      const matchingSessions = allMatching.filter((ses) => ses.status !== "bezig");
+      const liveMatching = allMatching.filter((ses) => ses.status === "bezig");
 
       const sessionsByStudent = {};
-      classStudents.forEach((st) => (sessionsByStudent[st.code] = []));
+      const liveByStudent = {};
+      classStudents.forEach((st) => {
+        sessionsByStudent[st.code] = [];
+        liveByStudent[st.code] = [];
+      });
       matchingSessions.forEach((ses) => {
         if (!sessionsByStudent[ses.code]) sessionsByStudent[ses.code] = [];
         sessionsByStudent[ses.code].push(ses);
       });
+      liveMatching.forEach((ses) => {
+        if (!liveByStudent[ses.code]) liveByStudent[ses.code] = [];
+        liveByStudent[ses.code].push(ses);
+      });
       Object.values(sessionsByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
+      Object.values(liveByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
 
       const studentsDoneCount = classStudents.filter((st) => (sessionsByStudent[st.code] || []).length > 0).length;
       kpiMade.textContent = `${studentsDoneCount} / ${classStudents.length}`;
       const donePct = classStudents.length > 0 ? Math.round((studentsDoneCount / classStudents.length) * 100) : 0;
-      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgeronde rondes)`;
+      const liveSubPart = liveMatching.length > 0 ? ` • 🟢 ${liveMatching.length} live bezig` : "";
+      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgeronde rondes${liveSubPart})`;
 
       const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
       if (allScores.length > 0) {
@@ -1661,7 +1677,7 @@
         kpiScoreSub.textContent = `${Math.round(avgPct)}% gemiddeld goed in 1x`;
       } else {
         kpiScore.textContent = "-";
-        kpiScoreSub.textContent = "Nog geen afgeronde rondes";
+        kpiScoreSub.textContent = liveMatching.length > 0 ? `${liveMatching.length} leerling(en) nu live bezig` : "Nog geen afgeronde rondes";
       }
 
       const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
@@ -1698,8 +1714,8 @@
         renderStepsChart(matchingSessions);
       }
 
-      renderAttentionCard(classStudents, sessionsByStudent);
-      renderStudentTable(classStudents, sessionsByStudent);
+      renderAttentionCard(classStudents, sessionsByStudent, liveByStudent);
+      renderStudentTable(classStudents, sessionsByStudent, liveByStudent);
     }
 
     function renderStepsChart(sessions) {
@@ -1749,14 +1765,15 @@
       `).join("");
     }
 
-    function renderAttentionCard(classStudents, sessionsByStudent) {
+    function renderAttentionCard(classStudents, sessionsByStudent, liveByStudent) {
       const items = [];
       const missingStudents = [];
 
       classStudents.forEach((st) => {
         const list = sessionsByStudent[st.code] || [];
+        const liveList = (liveByStudent && liveByStudent[st.code]) || [];
         if (list.length === 0) {
-          missingStudents.push(st);
+          if (liveList.length === 0) missingStudents.push(st);
           return;
         }
         const lastSes = list[list.length - 1];
@@ -1820,11 +1837,13 @@
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
-    function renderStudentTable(students, sessionsByStudent) {
+    function renderStudentTable(students, sessionsByStudent, liveByStudent) {
       const rowsHtml = [];
       students.forEach((st) => {
         if (state.dashSearch && !st.naam.toLowerCase().includes(state.dashSearch)) return;
         const list = sessionsByStudent[st.code] || [];
+        const liveList = (liveByStudent && liveByStudent[st.code]) || [];
+        const latestLive = liveList.length > 0 ? liveList[liveList.length - 1] : null;
         const pogingen = list.length;
 
         const firstSc = pogingen > 0 ? parseScore(list[0].score) : null;
@@ -1832,7 +1851,7 @@
         const firstLeaves = pogingen > 0 ? Number(list[0].weggeklikt) || 0 : 0;
         const lastLeaves = pogingen > 0 ? Number(list[pogingen - 1].weggeklikt) || 0 : 0;
 
-        if (state.dashTableFilter === "missing" && pogingen > 0) return;
+        if (state.dashTableFilter === "missing" && (pogingen > 0 || latestLive)) return;
         if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct < 60) || lastLeaves >= 3)) return;
 
         const dotClass = st.status === "online" ? "dot-online" : st.status === "today" ? "dot-today" : "dot-offline";
@@ -1847,6 +1866,10 @@
         } else if (pogingen >= 2 && firstSc && lastSc) {
           scoreCell = `<span class="badge badge-neutral">${escapeHtml(firstSc.raw)}</span> &rarr; <span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
         }
+        if (latestLive) {
+          const liveBadge = `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(latestLive.score || "0/?")}</span>`;
+          scoreCell = pogingen > 0 ? `${scoreCell}<div style="margin-top:4px;">${liveBadge}</div>` : liveBadge;
+        }
 
         let growthCell = "—";
         if (pogingen >= 2 && firstSc && lastSc) {
@@ -1859,7 +1882,11 @@
         }
 
         const durations = list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
-        const timeCell = durations.length > 0 ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)) : "—";
+        const timeCell = durations.length > 0
+          ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length))
+          : latestLive
+          ? escapeHtml(latestLive.tijdsduur || "0 sec (live)")
+          : "—";
 
         let leaveCell = "—";
         if (pogingen === 1) {
@@ -1871,16 +1898,19 @@
             const lastBadgeCls = lastLeaves >= 3 ? "badge-low" : lastLeaves === 0 ? "badge-good" : "badge-neutral";
             leaveCell = `${firstLeaves}&times; &rarr; <span class="badge ${lastBadgeCls}">${lastLeaves}&times;</span>`;
           }
+        } else if (latestLive) {
+          const lLeaves = Number(latestLive.weggeklikt) || 0;
+          leaveCell = lLeaves >= 3 ? `<span class="badge badge-low">${lLeaves}&times;</span>` : `${lLeaves}&times;`;
         }
 
         let lastDetailHtml = "—";
-        if (pogingen > 0) {
-          const lastSes = list[pogingen - 1];
+        const refSes = latestLive || (pogingen > 0 ? list[pogingen - 1] : null);
+        if (refSes) {
           if (state.dashOnderdeel === "Woordjes") {
-            const mistakes = parseQuestionMistakes(lastSes.vragenFout).map((m) => m.split("->")[0].trim());
+            const mistakes = parseQuestionMistakes(refSes.vragenFout).map((m) => m.split("->")[0].trim());
             lastDetailHtml = mistakes.length > 0 ? mistakes.map(escapeHtml).join(", ") : "Geen fouten";
           } else {
-            const parsed = parseStepErrors(lastSes.stappenFout);
+            const parsed = parseStepErrors(refSes.stappenFout);
             if (parsed.length > 0) {
               const grouped = {};
               parsed.forEach(({ label, count }) => {
@@ -1905,7 +1935,7 @@
               <span class="status-dot ${dotClass}"></span><span style="font-size:0.82rem">${escapeHtml(statusText)}</span>
               ${bezigHtml}
             </td>
-            <td>${pogingen}&times;</td>
+            <td>${pogingen}&times;${latestLive ? ' <span class="dash-meta">(+live)</span>' : ""}</td>
             <td>${scoreCell}</td>
             <td>${growthCell}</td>
             <td>${escapeHtml(timeCell)}</td>
@@ -1947,7 +1977,8 @@
       detailStudentName.textContent = `${st.naam} (${st.klas})`;
       detailStudentMeta.innerHTML = `${dotHtml} &nbsp;•&nbsp; Code: ${escapeHtml(st.code)} &nbsp;•&nbsp; ${st.aantalLogins} keer ingelogd`;
 
-      const studentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
+      const allStudentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
+      const studentSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
 
       detailTotalRuns.textContent = studentSessions.length;
       detailLogins.textContent = `${st.aantalLogins} logins totaal`;
@@ -2024,16 +2055,23 @@
 
       detailTopicsBody.innerHTML = topicRows.length > 0 ? topicRows.join("") : `<tr><td colspan="7" class="empty-note">Deze leerling heeft nog geen oefeningen afgerond.</td></tr>`;
 
-      const newestFirst = [...studentSessions].reverse();
+      const newestFirst = [...allStudentSessions].sort((a, b) => {
+        if (a.status !== b.status) return a.status === "bezig" ? -1 : 1;
+        return b.timestampMs - a.timestampMs;
+      });
       detailSessionsList.innerHTML = newestFirst.length > 0
         ? newestFirst.map((ses) => {
+            const isLive = ses.status === "bezig";
             const sc = parseScore(ses.score);
+            const scoreBadge = isLive
+              ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
+              : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>`;
             return `
               <div class="session-card">
                 <div class="session-card-head">
                   <strong>${escapeHtml(ses.onderdeel)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
                   <div>
-                    <span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>
+                    ${scoreBadge}
                     <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}</span>
                     <span class="badge ${Number(ses.weggeklikt) >= 3 ? "badge-low" : "badge-neutral"}">Weggeklikt: ${escapeHtml(ses.weggeklikt || "0")}&times;</span>
                   </div>
@@ -2107,3 +2145,4 @@
   </script>
 </body>
 </html>
+```
