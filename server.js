@@ -1465,7 +1465,7 @@ app.post("/api/start-grammatica", async (req, res) => {
           const fb = String(r[`feedback_${nr}`] || "").trim();
           if (!rawVraag) continue;
 
-          const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s+(.+)$/);
+const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/);
           if (labelMatch) {
             stappen.push({ nummer: nr, label: labelMatch[1].trim(), vraag: labelMatch[2].trim(), feedback: fb });
           } else {
