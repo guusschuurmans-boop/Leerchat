@@ -1346,26 +1346,26 @@ app.post("/api/start-woordjes", async (req, res) => {
       return res.json({ ok: false, error: "Geen actieve woordjes gevonden." });
     }
 
-    const geschud = shuffleArray(alleWoorden);
-    const maxAantal = Number(data.aantalWoorden) || 0;
-    const gekozen = maxAantal > 0 ? geschud.slice(0, maxAantal) : geschud;
+    // Altijd alle woordjes van de gekozen hoofdstuk(ken) oefenen
+    const gekozen = shuffleArray(alleWoorden);
+
+    // Latijn & Grieks altijd alleen Doeltaal -> Nederlands; overig alleen NL-DOEL of DOEL-NL
+    const vakLow = String(data.vak || "").trim().toLowerCase();
+    const alleenDoelNl = vakLow.includes("latijn") || vakLow.includes("grieks");
+    const gekozenRichting = alleenDoelNl
+      ? "DOEL-NL"
+      : data.richting === "DOEL-NL"
+      ? "DOEL-NL"
+      : "NL-DOEL";
 
     const geselecteerd = gekozen.map((w, idx) => {
-      const r =
-        data.richting === "NL-DOEL"
-          ? "NL-DOEL"
-          : data.richting === "DOEL-NL"
-          ? "DOEL-NL"
-          : idx % 2 === 0
-          ? "NL-DOEL"
-          : "DOEL-NL";
-      const afleiders = kiesAfleidersUitDatabase(w, r, alleWoorden, alleActieveInJaar);
+      const afleiders = kiesAfleidersUitDatabase(w, gekozenRichting, alleWoorden, alleActieveInJaar);
       return {
         hoofdstuk: w.hoofdstuk,
         doeltaal: w.doeltaal,
         nederlands: w.nederlands,
         _uid: idx,
-        vraagRichting: r,
+        vraagRichting: gekozenRichting,
         afleiders
       };
     });
@@ -1395,7 +1395,7 @@ app.post("/api/start-woordjes", async (req, res) => {
       periode: data.periode || "-",
       onderwerpenStr: onderwerpenStr || "-",
       mode: "woordjes",
-      richting: data.richting || "MIX",
+      richting: gekozenRichting,
       items: geselecteerd,
       stepPlans: [],
       huidigIndex: 0,
