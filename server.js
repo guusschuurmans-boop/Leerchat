@@ -1,5 +1,6 @@
 const express = require("express");
 const path = require("path");
+const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 const { GoogleGenAI } = require("@google/genai");
 
@@ -15,10 +16,18 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "")
 const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
 const VERTEX_LOCATION = (process.env.VERTEX_LOCATION || "global").trim();
 const VERTEX_MODEL = (process.env.VERTEX_MODEL || "gemini-3.5-flash-lite").trim();
+const DEBUG_AI_TOKENS = process.env.DEBUG_AI_TOKENS !== "false";
 
 const ONLINE_MINUTEN = 3;
+const LIVE_SESSIE_MAX_UUR = 3;
 const MAX_AI_AANROEPEN_PER_UUR = 500;
 const MENU_CACHE_MS = 120 * 1000;
+const SESSION_TTL_MS = 3 * 3600 * 1000;
+const STATE_PREFIX = "__LEERCHAT_TOKEN__:";
+const STATE_SECRET = crypto
+  .createHash("sha256")
+  .update(SUPABASE_SERVICE_KEY || "leerchat-dev-secret")
+  .digest();
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
   auth: { persistSession: false }
@@ -27,6 +36,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 const menuCache = new Map();
 const authCache = new Map();
 const rateLimitMap = new Map();
+const sessionMap = new Map();
 
 let cachedProjectId = (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT || "").trim();
 let vertexAIClient = null;
@@ -89,6 +99,23 @@ function formatAmsterdam(dateInput, withSeconds = true) {
     : `${datePart} ${get("hour")}:${get("minute")}`;
 }
 
+function formatDuur(startTijdMs, fallbackSeconden) {
+  const secVanafStart = startTijdMs ? Math.max(0, Math.round((Date.now() - startTijdMs) / 1000)) : 0;
+  const totaalSec = Math.max(secVanafStart, Number(fallbackSeconden) || 0);
+  const min = Math.floor(totaalSec / 60);
+  const sec = totaalSec % 60;
+  return min > 0 ? `${min} min ${sec} sec` : `${sec} sec`;
+}
+
+function buildLiveBezigTekst(state) {
+  const label = state.mode === "grammatica" ? "Grammatica" : "Woordjes";
+  if (state.inHerhaalronde) {
+    return `${label}: ${state.onderwerpenStr} (Herhaalronde ${state.herhaalIndex + 1}/${state.fouteItems.length} · goed: ${state.eersteKeerGoed})`;
+  }
+  const nr = Math.min(state.huidigIndex + 1, state.items.length);
+  return `${label}: ${state.onderwerpenStr} (${nr}/${state.items.length} · goed: ${state.eersteKeerGoed})`;
+}
+
 async function fetchAllRows(table, school, orderCol = "id", ascending = true) {
   const pageSize = 1000;
   let from = 0;
@@ -122,15 +149,13 @@ async function markStudentActive(school, code, bezigMet) {
       .eq("school", school)
       .eq("code", String(code).trim());
 
-    if (error) {
-      console.error("Fout bij markStudentActive:", error.message);
-    }
+    if (error) console.error("Fout bij markStudentActive:", error.message);
   } catch (e) {
     console.error("Fout bij markStudentActive:", e.message);
   }
 }
 
-async function controleerEnTelAiLimiet(school, rawCode) {
+async function controleerEnTelAiLimiet(school, rawCode, telMeeVoorLimiet = true) {
   const code = String(rawCode || "").trim();
   if (!code) {
     return { toegestaan: false, error: "Geen geldige inlogcode meegestuurd." };
@@ -158,13 +183,12 @@ async function controleerEnTelAiLimiet(school, rawCode) {
     return { toegestaan: false, error: "Geen toegang: deze code staat niet in de leerlingenlijst." };
   }
 
+  if (!telMeeVoorLimiet) return { toegestaan: true };
+
   const uurVak = Math.floor(Date.now() / 3600000);
-  // Oude uurtellers opruimen om geheugen schoon te houden
   if (rateLimitMap.size > 5000) {
     for (const key of rateLimitMap.keys()) {
-      if (!key.endsWith(`:${uurVak}`)) {
-        rateLimitMap.delete(key);
-      }
+      if (!key.endsWith(`:${uurVak}`)) rateLimitMap.delete(key);
     }
   }
 
@@ -180,6 +204,363 @@ async function controleerEnTelAiLimiet(school, rawCode) {
   return { toegestaan: true };
 }
 
+// ============================================================================
+// GRATIS SLIMME ANTWOORD-CHECK (0 TOKENS, INCL. HAAKJES-ONDERSTEUNING)
+// ============================================================================
+function normalizeText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[.,!?;:¿¡"'`’‘“”()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripAccents(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function bouwKandidaten(goedAntwoordRaw, opties = {}) {
+  const basis = String(goedAntwoordRaw || "")
+    .split(/[\/;]/)
+    .map((k) => k.trim())
+    .filter(Boolean);
+
+  const kandidaten = [];
+  for (const k of basis) {
+    kandidaten.push(k);
+    if (/\([^)]*\)/.test(k)) {
+      const zonderHaakTekst = k.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+      const zonderHaakTekens = k.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
+      if (zonderHaakTekst) kandidaten.push(zonderHaakTekst);
+      if (zonderHaakTekens) kandidaten.push(zonderHaakTekens);
+    }
+  }
+
+  const extraZinnen = [];
+  if (opties.isGrammatica && opties.vraagTekst) {
+    const qRaw = String(opties.vraagTekst);
+    for (const k of basis) {
+      if (/_+|\.{3,}/.test(qRaw)) {
+        const zin1 = qRaw.replace(/_+|\.{3,}/g, k);
+        const zin2 = zin1.replace(/\([^)]*\)/g, "");
+        extraZinnen.push(zin1, zin2);
+      }
+    }
+  }
+
+  return { primaireNaam: basis[0] || goedAntwoordRaw, alle: [...kandidaten, ...extraZinnen] };
+}
+
+function checkAntwoordSlim(leerlingAntwoord, goedAntwoordRaw, opties = {}) {
+  const userNorm = normalizeText(leerlingAntwoord);
+  if (!userNorm || userNorm === "?" || userNorm === "weet ik niet" || userNorm === "geen idee" || userNorm === "idk") {
+    return { status: "FOUT_DIRECT" };
+  }
+
+  const { primaireNaam, alle } = bouwKandidaten(goedAntwoordRaw, opties);
+
+  for (const kand of alle) {
+    const kandNorm = normalizeText(kand);
+    if (kandNorm && userNorm === kandNorm) {
+      return { status: "EXACT", goedAntwoord: primaireNaam };
+    }
+  }
+
+  const userPlain = stripAccents(userNorm);
+  for (const kand of alle) {
+    const kandNorm = normalizeText(kand);
+    const kandPlain = stripAccents(kandNorm);
+    if (!kandPlain) continue;
+
+    if (userPlain === kandPlain) {
+      return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "accent" };
+    }
+
+    if (kandPlain.length >= 5 && levenshtein(userPlain, kandPlain) === 1) {
+      return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "spelling" };
+    }
+  }
+
+  return { status: "AI_NODIG" };
+}
+
+// ============================================================================
+// AUTOMATISCHE MEERKEUZE-GENERATOR UIT EIGEN WOORDENLIJST (0 TOKENS)
+// ============================================================================
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function kiesAfleidersUitDatabase(woordItem, richting, voorkeurPool, heleJaarPool) {
+  const goedTekst = richting === "NL-DOEL" ? woordItem.doeltaal : woordItem.nederlands;
+  const goedNorm = normalizeText(goedTekst);
+  const gekozen = [];
+  const gebruiktNorm = new Set([goedNorm]);
+
+  function vulAanUitPool(pool) {
+    const geschud = shuffleArray(pool);
+    for (const r of geschud) {
+      if (gekozen.length >= 3) break;
+      const kand = String(richting === "NL-DOEL" ? r.doeltaal : r.nederlands || "").trim();
+      const kandNorm = normalizeText(kand);
+      if (!kand || !kandNorm || gebruiktNorm.has(kandNorm)) continue;
+      gebruiktNorm.add(kandNorm);
+      gekozen.push(kand);
+    }
+  }
+
+  vulAanUitPool(voorkeurPool);
+  if (gekozen.length < 3) {
+    vulAanUitPool(heleJaarPool);
+  }
+  return gekozen;
+}
+
+function maakMeerkeuzeVanItem(goedAntwoord, afleiders) {
+  const opties = shuffleArray([
+    { text: goedAntwoord, isCorrect: true },
+    ...(afleiders || []).slice(0, 3).map((f) => ({ text: f, isCorrect: false }))
+  ]);
+
+  const letters = ["A", "B", "C", "D"];
+  let juisteLetter = "A";
+  const regels = opties.map((opt, idx) => {
+    const letter = letters[idx];
+    if (opt.isCorrect) juisteLetter = letter;
+    return `${letter}) ${opt.text}`;
+  });
+  return { juisteLetter, tekst: regels.join("\n") };
+}
+
+// ============================================================================
+// SESSIE-ENCRYPTIE, SESSIE-BEHEER & LOGBOEK
+// ============================================================================
+function encryptState(obj) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", STATE_SECRET, iv);
+  const json = JSON.stringify(obj);
+  const enc = Buffer.concat([cipher.update(json, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("hex")}.${tag.toString("hex")}.${enc.toString("hex")}`;
+}
+
+function decryptState(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    const iv = Buffer.from(parts[0], "hex");
+    const tag = Buffer.from(parts[1], "hex");
+    const enc = Buffer.from(parts[2], "hex");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", STATE_SECRET, iv);
+    decipher.setAuthTag(tag);
+    const dec = Buffer.concat([decipher.update(enc), decipher.final()]);
+    return JSON.parse(dec.toString("utf8"));
+  } catch (e) {
+    return null;
+  }
+}
+
+function opschonenSessies() {
+  if (sessionMap.size < 200) return;
+  const nu = Date.now();
+  for (const [id, s] of sessionMap.entries()) {
+    if (nu > s.expiresAt) sessionMap.delete(id);
+  }
+}
+
+function saveSession(state) {
+  opschonenSessies();
+  state.expiresAt = Date.now() + SESSION_TTL_MS;
+  sessionMap.set(state.sessionId, state);
+}
+
+function buildHistoryForClient(state, replyText) {
+  const compact = {
+    sessionId: state.sessionId,
+    logId: state.logId,
+    school: state.school,
+    code: state.code,
+    naam: state.naam,
+    vak: state.vak,
+    jaar: state.jaar,
+    periode: state.periode,
+    onderwerpenStr: state.onderwerpenStr,
+    mode: state.mode,
+    richting: state.richting,
+    items: state.items,
+    stepPlans: state.stepPlans,
+    huidigIndex: state.huidigIndex,
+    herhaalIndex: state.herhaalIndex,
+    poging: state.poging,
+    meerkeuzeJuisteLetter: state.meerkeuzeJuisteLetter || "",
+    huidigeStap: state.huidigeStap,
+    stapPoging: state.stapPoging,
+    eersteKeerGoed: state.eersteKeerGoed,
+    fouteItems: state.fouteItems,
+    stappenFout: state.stappenFout,
+    inHerhaalronde: state.inHerhaalronde,
+    afgerond: state.afgerond,
+    startTijd: state.startTijd,
+    weggeklikt: state.weggeklikt
+  };
+
+  return [
+    { role: "user", parts: [{ text: STATE_PREFIX + encryptState(compact) }] },
+    { role: "model", parts: [{ text: replyText }] }
+  ];
+}
+
+function loadSession(data) {
+  if (data.sessionId && sessionMap.has(data.sessionId)) {
+    return sessionMap.get(data.sessionId);
+  }
+
+  const history = Array.isArray(data.history) ? data.history : [];
+  for (const msg of history) {
+    const txt = msg && msg.parts && msg.parts[0] && msg.parts[0].text;
+    if (typeof txt === "string" && txt.startsWith(STATE_PREFIX)) {
+      const parsed = decryptState(txt.slice(STATE_PREFIX.length));
+      if (parsed) {
+        if (parsed.sessionId && sessionMap.has(parsed.sessionId)) {
+          return sessionMap.get(parsed.sessionId);
+        }
+        return parsed;
+      }
+    }
+  }
+  return null;
+}
+
+function formatStappenFout(stappenFoutObj) {
+  const entries = Object.entries(stappenFoutObj || {}).filter(([, count]) => count > 0);
+  if (entries.length === 0) return "";
+  return entries.map(([label, count]) => `${label}: ${count}x`).join("; ");
+}
+
+function formatVragenFout(fouteItems, mode) {
+  if (!fouteItems || fouteItems.length === 0) return "";
+  return fouteItems
+    .map((f) => {
+      if (mode === "woordjes") {
+        return `${f.doeltaal} (${f.nederlands}) -> fout: "${f.eersteFout}"`;
+      }
+      return `${f.vraag} -> fout: "${f.eersteFout}"`;
+    })
+    .join("; ");
+}
+
+async function schrijfNaarLogboek(entry) {
+  try {
+    const { data, error } = await supabase
+      .from("logboek")
+      .insert({
+        school: entry.school || "dns",
+        code: entry.code || "",
+        naam: entry.naam || "",
+        actie: entry.actie || "",
+        vak: entry.vak || "-",
+        leerjaar: entry.jaar || "-",
+        periode: entry.periode || "-",
+        onderwerpen: entry.onderwerpen || "-",
+        score: entry.score || "",
+        vastgelopen_bij_stappen: entry.stappenFout || "",
+        lastige_vragen: entry.vragenFout || "",
+        tijdsduur: entry.tijdsduur || "",
+        keer_weggeklikt: Number(entry.weggeklikt) || 0
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      console.error("Fout bij schrijven logboek:", error.message);
+      return null;
+    }
+    return data ? data.id : null;
+  } catch (e) {
+    console.error("Fout bij schrijven logboek:", e.message);
+    return null;
+  }
+}
+
+async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
+  const totaal = state.items.length;
+  const scoreTekst = `${state.eersteKeerGoed}/${totaal}`;
+  const stappenTekst = formatStappenFout(state.stappenFout) || (afgerond ? "Geen fouten" : "");
+  const vragenTekst = formatVragenFout(state.fouteItems, state.mode) || (afgerond ? "Geen" : "");
+  const duurTekst = formatDuur(state.startTijd, fallbackSeconden);
+  const actieTekst = afgerond
+    ? state.mode === "grammatica"
+      ? "Grammatica afgerond"
+      : "Woordjes afgerond"
+    : state.mode === "grammatica"
+    ? "Grammatica bezig"
+    : "Woordjes bezig";
+
+  const payload = {
+    actie: actieTekst,
+    score: scoreTekst,
+    vastgelopen_bij_stappen: stappenTekst,
+    lastige_vragen: vragenTekst,
+    tijdsduur: duurTekst,
+    keer_weggeklikt: Number(state.weggeklikt) || 0
+  };
+  if (afgerond) {
+    payload.created_at = new Date().toISOString();
+  }
+
+  if (state.logId) {
+    try {
+      const { error } = await supabase.from("logboek").update(payload).eq("id", state.logId);
+      if (error) console.error("Fout bij updaten logboek:", error.message);
+    } catch (e) {
+      console.error("Fout bij updaten logboek:", e.message);
+    }
+  } else if (afgerond) {
+    await schrijfNaarLogboek({
+      school: state.school,
+      code: state.code,
+      naam: state.naam,
+      actie: actieTekst,
+      vak: state.vak,
+      jaar: state.jaar,
+      periode: state.periode,
+      onderwerpen: state.onderwerpenStr,
+      score: scoreTekst,
+      stappenFout: stappenTekst,
+      vragenFout: vragenTekst,
+      tijdsduur: duurTekst,
+      weggeklikt: state.weggeklikt
+    });
+  }
+}
+
+// ============================================================================
+// MENU CACHE
+// ============================================================================
 async function getMenuData(school, forceRefresh = false) {
   const cached = menuCache.get(school);
   if (!forceRefresh && cached && Date.now() < cached.expiresAt) {
@@ -297,29 +678,357 @@ async function getMenuData(school, forceRefresh = false) {
   return result;
 }
 
-async function schrijfNaarLogboek(entry) {
-  try {
-    const { error } = await supabase.from("logboek").insert({
-      school: entry.school || "dns",
-      code: entry.code || "",
-      naam: entry.naam || "",
-      actie: entry.actie || "",
-      vak: entry.vak || "-",
-      leerjaar: entry.jaar || "-",
-      periode: entry.periode || "-",
-      onderwerpen: entry.onderwerpen || "-",
-      score: entry.score || "",
-      vastgelopen_bij_stappen: entry.stappenFout || "",
-      lastige_vragen: entry.vragenFout || "",
-      tijdsduur: entry.tijdsduur || "",
-      keer_weggeklikt: Number(entry.weggeklikt) || 0
-    });
-    if (error) {
-      console.error("Fout bij schrijven logboek:", error.message);
-    }
-  } catch (e) {
-    console.error("Fout bij schrijven logboek:", e.message);
+// ============================================================================
+// TEKSTBOUWERS VOOR VRAGEN & OVERGANGEN (0 TOKENS)
+// ============================================================================
+function formatWoordVraag(state) {
+  const lijst = state.inHerhaalronde ? state.fouteItems : state.items;
+  const idx = state.inHerhaalronde ? state.herhaalIndex : state.huidigIndex;
+  const item = lijst[idx];
+  const prefix = state.inHerhaalronde
+    ? `**Herhaalronde — Woord ${idx + 1} van ${lijst.length}:**`
+    : `**Woord ${idx + 1} van ${lijst.length}:**`;
+
+  if (item.vraagRichting === "NL-DOEL") {
+    return `${prefix}\nVertaal naar het ${state.vak}: **${item.nederlands}**`;
   }
+  return `${prefix}\nVertaal naar het Nederlands: **${item.doeltaal}**`;
+}
+
+function formatGrammaticaVraag(state) {
+  const lijst = state.inHerhaalronde ? state.fouteItems : state.items;
+  const idx = state.inHerhaalronde ? state.herhaalIndex : state.huidigIndex;
+  const item = lijst[idx];
+  const prefix = state.inHerhaalronde
+    ? `**Herhaalronde — Vraag ${idx + 1} van ${lijst.length}:**`
+    : `**Vraag ${idx + 1} van ${lijst.length}:**`;
+  return `${prefix}\n${item.vraag}`;
+}
+
+function getHuidigItem(state) {
+  return state.inHerhaalronde
+    ? state.fouteItems[state.herhaalIndex]
+    : state.items[state.huidigIndex];
+}
+
+function getStepPlanForOnderwerp(state, onderwerp) {
+  const target = String(onderwerp || "").trim().toLowerCase();
+  const plan = (state.stepPlans || []).find((p) => String(p.onderwerp || "").trim().toLowerCase() === target);
+  if (plan && plan.stappen && plan.stappen.length > 0) return plan;
+  return {
+    onderwerp,
+    lesmethode: plan ? plan.lesmethode : "",
+    stappen: [
+      {
+        nummer: 1,
+        label: "Regel herkennen",
+        vraag: "Welke vorm of grammaticaregel hoort bij deze zin?",
+        feedback: "Kijk goed naar het onderwerp en de tijd van de zin."
+      }
+    ]
+  };
+}
+
+function registreerFoutInRonde1(state, item, leerlingAntwoord) {
+  if (state.inHerhaalronde) return;
+  const bestaatAl = state.fouteItems.some((f) => f._uid === item._uid);
+  if (!bestaatAl) {
+    state.fouteItems.push({ ...item, eersteFout: String(leerlingAntwoord || "").trim() });
+  }
+}
+
+function voegPlaatjesToeUitFeedback(reactie, feedbackRaw) {
+  const tags = String(feedbackRaw || "").match(/\[PLAATJE:[^\]]+\]/gi) || [];
+  if (tags.length === 0) return reactie;
+  let result = String(reactie || "").trim();
+  for (const tag of tags) {
+    if (!result.toLowerCase().includes(tag.toLowerCase())) {
+      result += `\n\n${tag}`;
+    }
+  }
+  return result;
+}
+
+async function gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden) {
+  state.meerkeuzeJuisteLetter = "";
+
+  if (!state.inHerhaalronde) {
+    state.huidigIndex += 1;
+    state.poging = 1;
+    state.huidigeStap = 0;
+    state.stapPoging = 1;
+
+    if (state.huidigIndex < state.items.length) {
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, fallbackSeconden, false);
+      const volgendeVraag =
+        state.mode === "woordjes" ? formatWoordVraag(state) : formatGrammaticaVraag(state);
+      return {
+        reply: reactieVooraf ? `${reactieVooraf}\n\n${volgendeVraag}` : volgendeVraag,
+        rondeAfgerond: false
+      };
+    }
+
+    if (state.fouteItems.length > 0) {
+      state.inHerhaalronde = true;
+      state.herhaalIndex = 0;
+      state.poging = 1;
+      state.huidigeStap = 0;
+      state.stapPoging = 1;
+
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, fallbackSeconden, false);
+      const z = state.fouteItems.length;
+      const naamMeervoud =
+        state.mode === "woordjes"
+          ? z === 1
+            ? "woordje dat"
+            : "woordjes die"
+          : z === 1
+          ? "vraag die"
+          : "vragen die";
+      const intro = `Je hebt alle ${state.mode === "woordjes" ? "woordjes" : "vragen"} gehad! We herhalen nu nog even ${z === 1 ? "het" : "de"} ${z} ${naamMeervoud} net lastig ${z === 1 ? "was" : "waren"}.`;
+      const eersteHerhaal =
+        state.mode === "woordjes" ? formatWoordVraag(state) : formatGrammaticaVraag(state);
+      const delen = [reactieVooraf, intro, eersteHerhaal].filter(Boolean);
+      return { reply: delen.join("\n\n"), rondeAfgerond: false };
+    }
+  } else {
+    state.herhaalIndex += 1;
+    state.poging = 1;
+    state.huidigeStap = 0;
+    state.stapPoging = 1;
+
+    if (state.herhaalIndex < state.fouteItems.length) {
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, fallbackSeconden, false);
+      const volgendeHerhaal =
+        state.mode === "woordjes" ? formatWoordVraag(state) : formatGrammaticaVraag(state);
+      return {
+        reply: reactieVooraf ? `${reactieVooraf}\n\n${volgendeHerhaal}` : volgendeHerhaal,
+        rondeAfgerond: false
+      };
+    }
+  }
+
+  state.afgerond = true;
+  await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+  await updateLogboekSessie(state, fallbackSeconden, true);
+
+  const totaal = state.items.length;
+  const soort = state.mode === "woordjes" ? "woordjes" : "vragen";
+  const eindScore = `**Je had ${state.eersteKeerGoed} van de ${totaal} ${soort} in één keer goed!**`;
+  const compliment =
+    state.eersteKeerGoed === totaal
+      ? `Super gedaan, ${state.naam}! Alles in één keer foutloos!`
+      : state.eersteKeerGoed >= Math.ceil(totaal * 0.7)
+      ? `Goed gewerkt, ${state.naam}! Je bent er lekker doorheen gegaan.`
+      : `Knap doorgezet, ${state.naam}! Fijn dat je ook de lastige ${soort} nog extra hebt geoefend.`;
+
+  const delen = [reactieVooraf, `${eindScore}\n${compliment}`].filter(Boolean);
+  return { reply: delen.join("\n\n"), rondeAfgerond: true };
+}
+
+// ============================================================================
+// KLEINE GERICHTE VERTEX AI AANROEPEN + TOKEN DEBUGGER
+// ============================================================================
+function parseJsonSafe(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (e) {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        return JSON.parse(match[0]);
+      } catch (e2) {}
+    }
+    return null;
+  }
+}
+
+function logLokaalGeenTokens(contextLabel, checkStatus) {
+  if (!DEBUG_AI_TOKENS) return { aiGebruikt: false, reden: `${contextLabel} (${checkStatus})`, totaalTokens: 0 };
+  console.log(`⚡ [0 TOKENS - LOKAAL] ${contextLabel} | resultaat=${checkStatus}`);
+  return {
+    aiGebruikt: false,
+    reden: `${contextLabel} (${checkStatus})`,
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtTokens: 0,
+    totaalTokens: 0
+  };
+}
+
+async function callVertexGeminiJSON(label, systemPrompt, userMessage, thinkingLevel = "MINIMAL") {
+  const ai = await getVertexClient();
+  const pogingen = [
+    { model: VERTEX_MODEL, waitMs: 600 },
+    { model: "gemini-3.1-flash-lite", waitMs: 800 },
+    { model: "gemini-3-flash-preview", waitMs: 0 }
+  ];
+
+  const contents = [{ role: "user", parts: [{ text: userMessage }] }];
+
+  for (let i = 0; i < pogingen.length; i++) {
+    const stap = pogingen[i];
+    try {
+      const started = Date.now();
+      const response = await ai.models.generateContent({
+        model: stap.model,
+        contents,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.7,
+          maxOutputTokens: 1000,
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel }
+        }
+      });
+      const durationMs = Date.now() - started;
+
+      const candidate = response.candidates && response.candidates[0];
+      const parts = (candidate && candidate.content && candidate.content.parts) || [];
+      const text =
+        parts
+          .filter((p) => !p.thought && p.text)
+          .map((p) => p.text)
+          .join("") ||
+        response.text ||
+        "";
+
+      const usage = response.usageMetadata || {};
+      const debugInfo = {
+        aiGebruikt: true,
+        label,
+        model: stap.model,
+        thinkingLevel,
+        duurMs: durationMs,
+        inputTokens: usage.promptTokenCount ?? null,
+        outputTokens: usage.candidatesTokenCount ?? null,
+        thoughtTokens: usage.thoughtsTokenCount ?? 0,
+        totaalTokens: usage.totalTokenCount ?? null,
+        systemPrompt,
+        userMessage,
+        aiRawAntwoord: text
+      };
+
+      if (DEBUG_AI_TOKENS) {
+        console.log(
+          `📊 [GEMINI TOKENS] ${label} | model=${stap.model} | thinking=${thinkingLevel} | ${durationMs}ms | in=${debugInfo.inputTokens} out=${debugInfo.outputTokens} think=${debugInfo.thoughtTokens} total=${debugInfo.totaalTokens}`
+        );
+        console.log(`🚀 [GEMINI INPUT - ${label}]\n--- SYSTEM ---\n${systemPrompt}\n--- USER ---\n${userMessage}`);
+        console.log(`📩 [GEMINI OUTPUT - ${label}]\n${text}`);
+      }
+
+      if (text) {
+        const parsed = parseJsonSafe(text);
+        if (parsed && typeof parsed === "object") {
+          return { ok: true, data: parsed, debug: debugInfo };
+        }
+        return { ok: true, data: { goed: false, offTopic: false, reactie: text }, debug: debugInfo };
+      }
+    } catch (err) {
+      console.error(`Vertex AI poging ${i + 1} (${stap.model}) mislukt:`, err.message);
+      if (i === pogingen.length - 1) {
+        return {
+          ok: false,
+          error: "De AI-server is heel even druk. Probeer je bericht over een paar seconden nog eens!"
+        };
+      }
+      if (stap.waitMs > 0) await new Promise((r) => setTimeout(r, stap.waitMs));
+    }
+  }
+  return { ok: false, error: "Geen antwoord ontvangen van Vertex AI." };
+}
+
+async function vraagAiWoordjesSynoniem(state, item, leerlingAntwoord) {
+  const richtingTekst =
+    item.vraagRichting === "NL-DOEL"
+      ? `Nederlands ("${item.nederlands}") -> ${state.vak} ("${item.doeltaal}")`
+      : `${state.vak} ("${item.doeltaal}") -> Nederlands ("${item.nederlands}")`;
+  const heeftServerAfleiders = Array.isArray(item.afleiders) && item.afleiders.length >= 3;
+  const goedAntwoord = item.vraagRichting === "NL-DOEL" ? item.doeltaal : item.nederlands;
+
+  // Alleen bij extreem kleine woordenlijsten (<4 woorden totaal) laat hij de AI zelf 4 opties bedenken als backup
+  if (state.poging === 1 && !heeftServerAfleiders) {
+    const systemPrompt = `Je bent een taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
+Beoordeel één woordje. Vertaal NOOIT andere woorden buiten deze oefening.
+Geef strikt JSON: {"goed": boolean, "offTopic": boolean, "juisteLetter": "A"|"B"|"C"|"D"|"", "reactie": "tekst"}.
+- Off-topic (kletsen/"hoe zeg je..."): "goed": false, "offTopic": true, "juisteLetter": "", "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
+- Geldig synoniem/juiste vertaling: "goed": true, "offTopic": false, "juisteLetter": "", 1 kort compliment in "reactie".
+- Fout: "goed": false, "offTopic": false, zet in "reactie" dat het nog niet goed is + 4 meerkeuze-opties (A, B, C, D) onder elkaar en zet in "juisteLetter" de letter van "${goedAntwoord}".`;
+
+    return callVertexGeminiJSON(
+      "Woordjes-synoniem+MC-backup",
+      systemPrompt,
+      `Woordpaar: ${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
+      "MINIMAL"
+    );
+  }
+
+  const systemPrompt = `Je bent een taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
+Beoordeel ALLEEN of het antwoord een geldig synoniem of juiste vertaling is (ook zonder lidwoord/haakjes-uitleg als dat logisch is). Vertaal NOOIT andere woorden.
+Geef strikt JSON: {"goed": boolean, "offTopic": boolean, "reactie": "max 1 korte zin"}.
+- Off-topic (kletsen/"hoe zeg je..."/ander vak): "goed": false, "offTopic": true, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
+- Goed synoniem: "goed": true, "offTopic": false, "reactie": "Goed zo!".
+- Fout: "goed": false, "offTopic": false, "reactie": "Helaas, dat is nog niet goed.".`;
+
+  return callVertexGeminiJSON(
+    `Woordjes-synoniem-poging-${state.poging}`,
+    systemPrompt,
+    `Woordpaar: ${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
+    "MINIMAL"
+  );
+}
+
+async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
+  const systemPrompt = `Je bent een vriendelijke taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
+Beoordeel ALLEEN of het antwoord op de hoofdvraag goed is.
+Geef strikt JSON terug: {"goed": boolean, "offTopic": boolean, "reactie": "max 1 korte zin"}.
+- Als het iets off-topic is (bijv. "hoe zeg je...", kletsen, ander vak — géén poging tot de vraag): zet "goed": false, "offTopic": true, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
+- Reken het antwoord GOED ("goed": true) als het inhoudelijk juist is (ook als de leerling alleen het vervoegde woord geeft, de hele zin goed schrijft, of bijv. het onderwerp zoals "nosotros" weglaat als dat grammaticaal klopt). Geef 1 kort compliment in "reactie".
+- Als het fout is: zet "goed": false, "offTopic": false, "reactie": "Helaas, dat is nog niet goed." (verklap het eindantwoord en de stappen NIET!).`;
+
+  const userMsg = `Vraag: "${hoofdvraag.vraag}"
+Verwacht antwoord: "${hoofdvraag.antwoord}"
+Antwoord leerling: "${leerlingAntwoord}"`;
+
+  return callVertexGeminiJSON("Grammatica-hoofdvraag-check", systemPrompt, userMsg, "MINIMAL");
+}
+
+async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, lesmethode, leerlingAntwoord) {
+  const feedbackZonderPlaatje = String(stap.feedback || "")
+    .replace(/\[PLAATJE:[^\]]+\]/gi, "")
+    .trim();
+
+  const stapInstructie =
+    stapPoging === 1
+      ? `1e keer FOUT op deze stap: Begin duidelijk met zeggen dat het nog niet goed is. Geef op een nieuwe regel de hint/feedback${
+          feedbackZonderPlaatje ? `: "${feedbackZonderPlaatje}"` : " (1 korte gerichte hint)"
+        }. Herhaal de stapvraag niet zelf (dat doet de server).`
+      : `2e keer FOUT op deze stap: Begin duidelijk met zeggen dat het nog niet goed is. Geef het goede antwoord op deze stap met 1 à 2 korte zinnen uitleg WAAROM.`;
+
+  const systemPrompt = `Je bent een vriendelijke taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
+Beoordeel alleen het antwoord op de huidige tussenstap. Vertaal NOOIT andere woorden buiten de oefening.
+Geef altijd strikt JSON terug: {"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst"}.
+- Als de leerling iets off-topic schrijft (bijv. "hoe zeg je...", kletsen, ander vak — géén poging tot de stap): zet "goed": false, "offTopic": true, "eindantwoordAlGegeven": false, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
+- Is het antwoord op de tussenstap goed (of inhoudelijk juist)? Zet "goed": true, "offTopic": false en geef 1 kort compliment in "reactie".
+- Zet "eindantwoordAlGegeven": true als de leerling het volledige eindantwoord ("${hoofdvraag.antwoord}") al direct goed heeft genoemd.
+- Is het fout: zet "goed": false, "offTopic": false, "eindantwoordAlGegeven": false, en volg voor "reactie":
+${stapInstructie}
+${lesmethode ? `Stijl/termen docent: ${lesmethode}` : ""}`;
+
+  const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
+Huidige stap (${stap.nummer}): "${stap.vraag}"
+Poging op deze stap: ${stapPoging}
+Antwoord leerling: "${leerlingAntwoord}"`;
+
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-${stapPoging}`, systemPrompt, userMsg, "LOW");
 }
 
 // ============================================================================
@@ -379,9 +1088,7 @@ app.post("/api/login", async (req, res) => {
       })
       .eq("id", user.id);
 
-    if (updateErr) {
-      console.error("Login update fout:", updateErr.message);
-    }
+    if (updateErr) console.error("Login update fout:", updateErr.message);
 
     authCache.set(`${school}:${code}`, { expiresAt: Date.now() + 6 * 3600 * 1000 });
 
@@ -454,6 +1161,7 @@ app.post("/api/dashboard", async (req, res) => {
 
     const nuMs = Date.now();
     const vandaagStr = formatAmsterdam(nuMs, false).slice(0, 10);
+    const liveGrensMs = nuMs - LIVE_SESSIE_MAX_UUR * 3600 * 1000;
 
     const students = allUsers
       .filter((u) => String(u.rol || "").trim().toLowerCase() !== "docent")
@@ -488,14 +1196,23 @@ app.post("/api/dashboard", async (req, res) => {
       });
 
     const sessions = [];
+    const liveSessions = [];
+
     logRows.forEach((r) => {
       const actieLow = String(r.actie || "").toLowerCase();
-      if (!actieLow.includes("afgerond")) return;
+      const isAfgerond = actieLow.includes("afgerond");
+      const isBezig = actieLow.includes("bezig");
+      if (!isAfgerond && !isBezig) return;
       if (!isVakAllowed(r.vak)) return;
 
-      sessions.push({
+      const tsMs = new Date(r.created_at).getTime();
+      if (isBezig && tsMs < liveGrensMs) return;
+
+      const item = {
+        id: r.id,
+        status: isBezig ? "bezig" : "afgerond",
         datum: formatAmsterdam(r.created_at, true),
-        timestampMs: new Date(r.created_at).getTime(),
+        timestampMs: tsMs,
         code: r.code,
         naam: r.naam,
         onderdeel: actieLow.includes("woordjes") ? "Woordjes" : "Grammatica",
@@ -506,9 +1223,12 @@ app.post("/api/dashboard", async (req, res) => {
         score: r.score || "",
         stappenFout: r.vastgelopen_bij_stappen || "",
         vragenFout: r.lastige_vragen || "",
-        tijdsduur: r.tijdsduur || "",
+        tijdsduur: isBezig ? `${r.tijdsduur || "0 sec"} (live)` : r.tijdsduur || "",
         weggeklikt: String(r.keer_weggeklikt ?? 0)
-      });
+      };
+
+      sessions.push(item);
+      if (isBezig) liveSessions.push(item);
     });
 
     return res.json({
@@ -516,6 +1236,7 @@ app.post("/api/dashboard", async (req, res) => {
       docentVak: docentVakRaw || "Alle vakken",
       students,
       sessions,
+      liveSessions,
       menu: { vakken: (fullMenu.vakken || []).filter((v) => isVakAllowed(v.naam)) },
       gegenereerdOp: formatAmsterdam(nuMs, true).slice(11)
     });
@@ -525,14 +1246,17 @@ app.post("/api/dashboard", async (req, res) => {
   }
 });
 
+// ============================================================================
+// START WOORDJES (0 AI-TOKENS!)
+// ============================================================================
 app.post("/api/start-woordjes", async (req, res) => {
   try {
     const data = req.body;
     const school = normalizeSchool(data.school);
-    const check = await controleerEnTelAiLimiet(school, data.code);
+    const check = await controleerEnTelAiLimiet(school, data.code, false);
     if (!check.toegestaan) return res.status(403).json({ ok: false, error: check.error });
 
-    markStudentActive(school, data.code, "Woordjes: " + (data.hoofdstukken || []).join(", "));
+    const onderwerpenStr = (data.hoofdstukken || []).join(", ");
 
     const { data: rows, error } = await supabase
       .from("woordjes")
@@ -546,56 +1270,104 @@ app.post("/api/start-woordjes", async (req, res) => {
     const targetPeriode = String(data.periode || "").trim().toLowerCase();
     const targetHst = (data.hoofdstukken || []).map((h) => String(h).trim().toLowerCase());
 
-    const alleWoorden = (rows || [])
-      .filter((r) => {
-        if (!isActief(r.actief)) return false;
-        const pList = splitPeriodes(r.periode).map((p) => p.toLowerCase());
-        return pList.includes(targetPeriode) && targetHst.includes(String(r.hoofdstuk || "").trim().toLowerCase());
-      })
+    const alleActieveInJaar = (rows || [])
+      .filter((r) => isActief(r.actief) && r.doeltaal && r.nederlands)
       .map((r) => ({
         hoofdstuk: r.hoofdstuk,
         doeltaal: r.doeltaal,
-        nederlands: r.nederlands
+        nederlands: r.nederlands,
+        periode: r.periode
       }));
+
+    const alleWoorden = alleActieveInJaar.filter((r) => {
+      const pList = splitPeriodes(r.periode).map((p) => p.toLowerCase());
+      return pList.includes(targetPeriode) && targetHst.includes(String(r.hoofdstuk || "").trim().toLowerCase());
+    });
 
     if (alleWoorden.length === 0) {
       return res.json({ ok: false, error: "Geen actieve woordjes gevonden." });
     }
 
-    for (let i = alleWoorden.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [alleWoorden[i], alleWoorden[j]] = [alleWoorden[j], alleWoorden[i]];
-    }
-
+    const geschud = shuffleArray(alleWoorden);
     const maxAantal = Number(data.aantalWoorden) || 0;
-    const geselecteerd = maxAantal > 0 ? alleWoorden.slice(0, maxAantal) : alleWoorden;
+    const gekozen = maxAantal > 0 ? geschud.slice(0, maxAantal) : geschud;
 
-    await schrijfNaarLogboek({
+    // Koppel per woord meteen 3 afleiders uit eigen database (0 tokens!)
+    const geselecteerd = gekozen.map((w, idx) => {
+      const r =
+        data.richting === "NL-DOEL"
+          ? "NL-DOEL"
+          : data.richting === "DOEL-NL"
+          ? "DOEL-NL"
+          : idx % 2 === 0
+          ? "NL-DOEL"
+          : "DOEL-NL";
+      const afleiders = kiesAfleidersUitDatabase(w, r, alleWoorden, alleActieveInJaar);
+      return {
+        hoofdstuk: w.hoofdstuk,
+        doeltaal: w.doeltaal,
+        nederlands: w.nederlands,
+        _uid: idx,
+        vraagRichting: r,
+        afleiders
+      };
+    });
+
+    const logId = await schrijfNaarLogboek({
       school,
       code: data.code,
       naam: data.naam,
-      actie: `Woordjes gestart (${geselecteerd.length} woordjes)`,
+      actie: "Woordjes bezig",
       vak: data.vak,
       jaar: data.jaar,
       periode: data.periode,
-      onderwerpen: (data.hoofdstukken || []).join(", ")
+      onderwerpen: onderwerpenStr || "-",
+      score: `0/${geselecteerd.length}`,
+      tijdsduur: "0 sec",
+      weggeklikt: 0
     });
 
-    const systemPrompt = buildWoordjesPrompt(data.vak, data.jaar, data.richting, geselecteerd, data.naam);
-    const startTrigger = `Start de overhoring met ${data.naam}. Stel direct Woord 1 van ${geselecteerd.length} (zonder 'Ronde 1' ervoor).`;
-    const initialContents = [{ role: "user", parts: [{ text: startTrigger }] }];
+    const state = {
+      sessionId: crypto.randomUUID(),
+      logId,
+      school,
+      code: String(data.code || "").trim(),
+      naam: data.naam || "Leerling",
+      vak: data.vak,
+      jaar: data.jaar,
+      periode: data.periode || "-",
+      onderwerpenStr: onderwerpenStr || "-",
+      mode: "woordjes",
+      richting: data.richting || "MIX",
+      items: geselecteerd,
+      stepPlans: [],
+      huidigIndex: 0,
+      herhaalIndex: 0,
+      poging: 1,
+      meerkeuzeJuisteLetter: "",
+      huidigeStap: 0,
+      stapPoging: 1,
+      eersteKeerGoed: 0,
+      fouteItems: [],
+      stappenFout: {},
+      inHerhaalronde: false,
+      afgerond: false,
+      startTijd: Date.now(),
+      weggeklikt: 0
+    };
+    saveSession(state);
+    markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
-    const aiRes = await callVertexGemini(systemPrompt, initialContents, "MINIMAL");
-    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+    const tokenDebug = logLokaalGeenTokens("Start-woordjes", "INIT");
+    const reply = `Hoi ${state.naam}! We gaan ${geselecteerd.length} woordjes oefenen.\n\n${formatWoordVraag(state)}`;
 
     return res.json({
       ok: true,
+      sessionId: state.sessionId,
       words: geselecteerd,
-      reply: aiRes.text,
-      history: [
-        { role: "user", parts: [{ text: startTrigger }] },
-        { role: "model", parts: [{ text: aiRes.text }] }
-      ]
+      reply,
+      history: buildHistoryForClient(state, reply),
+      ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
     });
   } catch (err) {
     console.error("Start woordjes fout:", err);
@@ -603,14 +1375,17 @@ app.post("/api/start-woordjes", async (req, res) => {
   }
 });
 
+// ============================================================================
+// START GRAMMATICA (0 AI-TOKENS!)
+// ============================================================================
 app.post("/api/start-grammatica", async (req, res) => {
   try {
     const data = req.body;
     const school = normalizeSchool(data.school);
-    const check = await controleerEnTelAiLimiet(school, data.code);
+    const check = await controleerEnTelAiLimiet(school, data.code, false);
     if (!check.toegestaan) return res.status(403).json({ ok: false, error: check.error });
 
-    markStudentActive(school, data.code, "Grammatica: " + (data.onderwerpen || []).join(", "));
+    const onderwerpenStr = (data.onderwerpen || []).join(", ");
 
     const [vragenRes, stappenRes] = await Promise.all([
       supabase
@@ -648,13 +1423,12 @@ app.post("/api/start-grammatica", async (req, res) => {
       return res.json({ ok: false, error: "Geen actieve vragen gevonden voor deze selectie." });
     }
 
-    for (let i = alleVragen.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [alleVragen[i], alleVragen[j]] = [alleVragen[j], alleVragen[i]];
-    }
-
+    const geschud = shuffleArray(alleVragen);
     const maxAantal = Number(data.aantalVragen) || 0;
-    const geselecteerd = maxAantal > 0 ? alleVragen.slice(0, maxAantal) : alleVragen;
+    const geselecteerd = (maxAantal > 0 ? geschud.slice(0, maxAantal) : geschud).map((q, idx) => ({
+      ...q,
+      _uid: idx
+    }));
 
     const stepPlans = (stappenRes.data || [])
       .filter((r) => targetOnd.includes(String(r.onderwerp || "").trim().toLowerCase()))
@@ -679,33 +1453,62 @@ app.post("/api/start-grammatica", async (req, res) => {
         };
       });
 
-    await schrijfNaarLogboek({
+    const logId = await schrijfNaarLogboek({
       school,
       code: data.code,
       naam: data.naam,
-      actie: `Grammatica gestart (${geselecteerd.length} vragen)`,
+      actie: "Grammatica bezig",
       vak: data.vak,
       jaar: data.jaar,
       periode: data.periode,
-      onderwerpen: (data.onderwerpen || []).join(", ")
+      onderwerpen: onderwerpenStr || "-",
+      score: `0/${geselecteerd.length}`,
+      tijdsduur: "0 sec",
+      weggeklikt: 0
     });
 
-    const systemPrompt = buildGrammaticaPrompt(data.vak, data.jaar, geselecteerd, stepPlans, data.naam);
-    const startTrigger = `Start de oefening met ${data.naam}. Toon ALLEEN **Vraag 1 van ${geselecteerd.length}:** uit de vragenlijst en wacht op het antwoord van ${data.naam} (stel nu nog géén Stap 1!).`;
-    const initialContents = [{ role: "user", parts: [{ text: startTrigger }] }];
+    const state = {
+      sessionId: crypto.randomUUID(),
+      logId,
+      school,
+      code: String(data.code || "").trim(),
+      naam: data.naam || "Leerling",
+      vak: data.vak,
+      jaar: data.jaar,
+      periode: data.periode || "-",
+      onderwerpenStr: onderwerpenStr || "-",
+      mode: "grammatica",
+      richting: "",
+      items: geselecteerd,
+      stepPlans,
+      huidigIndex: 0,
+      herhaalIndex: 0,
+      poging: 1,
+      meerkeuzeJuisteLetter: "",
+      huidigeStap: 0,
+      stapPoging: 1,
+      eersteKeerGoed: 0,
+      fouteItems: [],
+      stappenFout: {},
+      inHerhaalronde: false,
+      afgerond: false,
+      startTijd: Date.now(),
+      weggeklikt: 0
+    };
+    saveSession(state);
+    markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
-    const aiRes = await callVertexGemini(systemPrompt, initialContents, "LOW");
-    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+    const tokenDebug = logLokaalGeenTokens("Start-grammatica", "INIT");
+    const reply = `Hoi ${state.naam}! We gaan ${geselecteerd.length} vragen oefenen.\n\n${formatGrammaticaVraag(state)}`;
 
     return res.json({
       ok: true,
+      sessionId: state.sessionId,
       questions: geselecteerd,
       stepPlans,
-      reply: aiRes.text,
-      history: [
-        { role: "user", parts: [{ text: startTrigger }] },
-        { role: "model", parts: [{ text: aiRes.text }] }
-      ]
+      reply,
+      history: buildHistoryForClient(state, reply),
+      ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
     });
   } catch (err) {
     console.error("Start grammatica fout:", err);
@@ -713,103 +1516,545 @@ app.post("/api/start-grammatica", async (req, res) => {
   }
 });
 
+// ============================================================================
+// CHAT ROUTE (SERVER ALS REGISSEUR, AI ALLEEN ALS HULPLIJN)
+// ============================================================================
 app.post("/api/chat", async (req, res) => {
   try {
     const data = req.body;
     const school = normalizeSchool(data.school);
-    const check = await controleerEnTelAiLimiet(school, data.code);
-    if (!check.toegestaan) return res.status(403).json({ ok: false, error: check.error });
+    const state = loadSession(data);
 
-    markStudentActive(school, data.code, data.bezigMet || "");
-
-    const isGrammatica = data.mode === "grammatica";
-    const systemPrompt = isGrammatica
-      ? buildGrammaticaPrompt(data.vak, data.jaar, data.questions || [], data.stepPlans || [], data.naam)
-      : buildWoordjesPrompt(data.vak, data.jaar, data.richting, data.words || [], data.naam);
-
-    const history = Array.isArray(data.history) ? [...data.history] : [];
-    history.push({ role: "user", parts: [{ text: String(data.userMessage || "") }] });
-
-    const thinkingLevel = isGrammatica ? "LOW" : "MINIMAL";
-    const aiRes = await callVertexGemini(systemPrompt, history, thinkingLevel);
-    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
-
-    let replyText = aiRes.text;
-    let rondeAfgerond = false;
-    const parsed = { score: "", stappen: "", vragen: "" };
-
-    const hashLogIdx = replyText.search(/###\s*LOG\s*###/i);
-    if (hashLogIdx !== -1) {
-      rondeAfgerond = true;
-      const logBlock = replyText.slice(hashLogIdx);
-      replyText = replyText.slice(0, hashLogIdx).trim();
-
-      const sMatch = logBlock.match(/SCORE:\s*(.+)/i);
-      const stMatch = logBlock.match(/STAPPEN:\s*(.+)/i);
-      const vMatch = logBlock.match(/VRAGEN:\s*(.+)/i);
-      if (sMatch) parsed.score = sMatch[1].replace(/###.*/, "").trim();
-      if (stMatch) parsed.stappen = stMatch[1].replace(/###.*/, "").trim();
-      if (vMatch) parsed.vragen = vMatch[1].replace(/###.*/, "").trim();
-    }
-
-    // Extra vangnet: als de AI de eindscore-zin gaf maar het LOG-blokje vergat
-    const scoreSentence = replyText.match(/Je had\s+(\d+)\s+van de\s+(\d+)\s+(?:vragen|woordjes)\s+in\s+[ée]{2}n\s+keer\s+goed/i);
-    if (scoreSentence) {
-      rondeAfgerond = true;
-      if (!parsed.score) {
-        parsed.score = `${scoreSentence[1]}/${scoreSentence[2]}`;
-      }
-    }
-
-    if (rondeAfgerond) {
-      let onderwerpenStr = "";
-      if (isGrammatica) {
-        const uniek = [];
-        (data.questions || []).forEach((q) => {
-          if (q.onderwerp && !uniek.includes(q.onderwerp)) uniek.push(q.onderwerp);
-        });
-        onderwerpenStr = uniek.join(", ");
-      } else {
-        const uniek = [];
-        (data.words || []).forEach((w) => {
-          if (w.hoofdstuk && !uniek.includes(w.hoofdstuk)) uniek.push(w.hoofdstuk);
-        });
-        onderwerpenStr = uniek.join(", ");
-      }
-
-      let duurTekst = "-";
-      if (typeof data.duurSeconden === "number" && data.duurSeconden >= 0) {
-        const min = Math.floor(data.duurSeconden / 60);
-        const sec = data.duurSeconden % 60;
-        duurTekst = min > 0 ? `${min} min ${sec} sec` : `${sec} sec`;
-      }
-
-      markStudentActive(school, data.code, "Net afgerond: " + (onderwerpenStr || "-"));
-
-      await schrijfNaarLogboek({
-        school,
-        code: data.code,
-        naam: data.naam,
-        actie: isGrammatica ? "Grammatica afgerond" : "Woordjes afgerond",
-        vak: data.vak,
-        jaar: data.jaar,
-        periode: data.periode || "-",
-        onderwerpen: onderwerpenStr || "-",
-        score: parsed.score,
-        stappenFout: parsed.stappen,
-        vragenFout: parsed.vragen,
-        tijdsduur: duurTekst,
-        weggeklikt: Number(data.weggeklikt) || 0
+    if (!state) {
+      return res.json({
+        ok: false,
+        error: "Je oefensessie is verlopen. Klik op 'Kies een nieuwe oefening' om opnieuw te starten."
       });
     }
 
-    history.push({ role: "model", parts: [{ text: replyText }] });
+    if (typeof data.weggeklikt === "number") {
+      state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
+    }
 
+    if (state.afgerond) {
+      const reply = "Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan.";
+      const tokenDebug = logLokaalGeenTokens("Chat-na-afronding", "AFGEROND");
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: true,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      });
+    }
+
+    const authCheck = await controleerEnTelAiLimiet(school, data.code || state.code, false);
+    if (!authCheck.toegestaan) return res.status(403).json({ ok: false, error: authCheck.error });
+
+    markStudentActive(school, state.code, buildLiveBezigTekst(state));
+
+    const userMsg = String(data.userMessage || "").trim();
+    const huidigItem = getHuidigItem(state);
+
+    // ------------------------------------------------------------------------
+    // MODUS 1: WOORDJES (Server maakt meerkeuze; AI checkt alleen synoniemen!)
+    // ------------------------------------------------------------------------
+    if (state.mode === "woordjes") {
+      const verwachtAntwoord =
+        huidigItem.vraagRichting === "NL-DOEL" ? huidigItem.doeltaal : huidigItem.nederlands;
+
+      // Poging 2 (meerkeuze): check A/B/C/D letter eerst lokaal (0 tokens!)
+      if (state.poging === 2 && state.meerkeuzeJuisteLetter) {
+        const letterMatch = userMsg.toUpperCase().match(/^(?:OPTIE\s*)?([ABCD])[).:\s]*$/);
+        if (letterMatch) {
+          const gekozen = letterMatch[1];
+          const isGoed = gekozen === state.meerkeuzeJuisteLetter;
+          const tokenDebug = logLokaalGeenTokens("Woordjes-meerkeuze-letter", isGoed ? "GOED" : "FOUT");
+
+          if (isGoed) {
+            if (!state.inHerhaalronde) {
+              state.stappenFout["Na meerkeuze goed"] = (state.stappenFout["Na meerkeuze goed"] || 0) + 1;
+            }
+            const vervolg = await gaNaarVolgendItemOfEinde(state, "Goed zo!", data.duurSeconden);
+            saveSession(state);
+            return res.json({
+              ok: true,
+              sessionId: state.sessionId,
+              reply: vervolg.reply,
+              history: buildHistoryForClient(state, vervolg.reply),
+              rondeAfgerond: vervolg.rondeAfgerond,
+              ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+            });
+          } else {
+            if (!state.inHerhaalronde) {
+              state.stappenFout["2x fout"] = (state.stappenFout["2x fout"] || 0) + 1;
+            }
+            const vervolg = await gaNaarVolgendItemOfEinde(
+              state,
+              `Helaas, dat is nog niet goed. Het goede antwoord is: **${verwachtAntwoord}**.`,
+              data.duurSeconden
+            );
+            saveSession(state);
+            return res.json({
+              ok: true,
+              sessionId: state.sessionId,
+              reply: vervolg.reply,
+              history: buildHistoryForClient(state, vervolg.reply),
+              rondeAfgerond: vervolg.rondeAfgerond,
+              ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+            });
+          }
+        }
+      }
+
+      const check = checkAntwoordSlim(userMsg, verwachtAntwoord, { isGrammatica: false });
+
+      // 1A: Exact of bijna goed -> 0 tokens!
+      if (check.status === "EXACT" || check.status === "BIJNA") {
+        const tokenDebug = logLokaalGeenTokens("Woordjes-check", check.status);
+
+        if (!state.inHerhaalronde && state.poging === 1) {
+          state.eersteKeerGoed += 1;
+        } else if (!state.inHerhaalronde && state.poging === 2) {
+          state.stappenFout["Na meerkeuze goed"] = (state.stappenFout["Na meerkeuze goed"] || 0) + 1;
+        }
+
+        const reactie =
+          check.status === "EXACT"
+            ? "Goed zo!"
+            : `Goed gerekend! Let even op de spelling: **${check.goedAntwoord}**.`;
+
+        const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+
+      const heeftServerAfleiders = Array.isArray(huidigItem.afleiders) && huidigItem.afleiders.length >= 3;
+
+      // 1B: Direct fout ("?" / "weet ik niet" / leeg) + server heeft afleiders -> 0 tokens!
+      if (check.status === "FOUT_DIRECT" && (state.poging === 2 || heeftServerAfleiders)) {
+        const tokenDebug = logLokaalGeenTokens("Woordjes-direct-fout", check.status);
+
+        if (state.poging === 1) {
+          registreerFoutInRonde1(state, huidigItem, userMsg);
+          state.poging = 2;
+          const mc = maakMeerkeuzeVanItem(verwachtAntwoord, huidigItem.afleiders);
+          state.meerkeuzeJuisteLetter = mc.juisteLetter;
+          await updateLogboekSessie(state, data.duurSeconden, false);
+          saveSession(state);
+
+          const reply = `Helaas, dat is nog niet goed.\n\n${mc.tekst}\n\n${formatWoordVraag(state)}`;
+          return res.json({
+            ok: true,
+            sessionId: state.sessionId,
+            reply,
+            history: buildHistoryForClient(state, reply),
+            rondeAfgerond: false,
+            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+          });
+        }
+
+        if (!state.inHerhaalronde) {
+          state.stappenFout["2x fout"] = (state.stappenFout["2x fout"] || 0) + 1;
+        }
+        const vervolg = await gaNaarVolgendItemOfEinde(
+          state,
+          `Helaas, dat is nog niet goed. Het goede antwoord is: **${verwachtAntwoord}**.`,
+          data.duurSeconden
+        );
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+
+      // 1C: Onbekend woord -> AI checkt alleen of het een geldig synoniem is (of off-topic)
+      const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+      if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+      const aiRes = await vraagAiWoordjesSynoniem(state, huidigItem, userMsg);
+      if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+      if (aiRes.data.offTopic) {
+        saveSession(state);
+        const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n${formatWoordVraag(state)}`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      if (aiRes.data.goed) {
+        if (!state.inHerhaalronde && state.poging === 1) {
+          state.eersteKeerGoed += 1;
+        } else if (!state.inHerhaalronde && state.poging === 2) {
+          state.stappenFout["Na meerkeuze goed"] = (state.stappenFout["Na meerkeuze goed"] || 0) + 1;
+        }
+
+        const vervolg = await gaNaarVolgendItemOfEinde(state, aiRes.data.reactie || "Goed zo!", data.duurSeconden);
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      // Fout bij poging 1 -> server maakt zelf de 4 meerkeuze-opties (of gebruikt AI-backup als <3 afleiders)
+      if (state.poging === 1) {
+        registreerFoutInRonde1(state, huidigItem, userMsg);
+        state.poging = 2;
+
+        let reactieTekst = aiRes.data.reactie || "Helaas, dat is nog niet goed.";
+        if (heeftServerAfleiders) {
+          const mc = maakMeerkeuzeVanItem(verwachtAntwoord, huidigItem.afleiders);
+          state.meerkeuzeJuisteLetter = mc.juisteLetter;
+          reactieTekst = `Helaas, dat is nog niet goed.\n\n${mc.tekst}`;
+        } else {
+          state.meerkeuzeJuisteLetter = String(aiRes.data.juisteLetter || "").trim().toUpperCase().replace(/[^ABCD]/g, "");
+        }
+
+        await updateLogboekSessie(state, data.duurSeconden, false);
+        saveSession(state);
+
+        const reply = `${reactieTekst}\n\n${formatWoordVraag(state)}`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      // Fout bij poging 2 -> goed antwoord tonen en door
+      if (!state.inHerhaalronde) {
+        state.stappenFout["2x fout"] = (state.stappenFout["2x fout"] || 0) + 1;
+      }
+      const vervolg = await gaNaarVolgendItemOfEinde(
+        state,
+        `Helaas, dat is nog niet goed. Het goede antwoord is: **${verwachtAntwoord}**.`,
+        data.duurSeconden
+      );
+      saveSession(state);
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply: vervolg.reply,
+        history: buildHistoryForClient(state, vervolg.reply),
+        rondeAfgerond: vervolg.rondeAfgerond,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    // ------------------------------------------------------------------------
+    // MODUS 2: GRAMMATICA
+    // ------------------------------------------------------------------------
+    const plan = getStepPlanForOnderwerp(state, huidigItem.onderwerp);
+
+    if (state.huidigeStap === 0) {
+      const check = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
+        isGrammatica: true,
+        vraagTekst: huidigItem.vraag
+      });
+
+      if (check.status === "EXACT" || check.status === "BIJNA") {
+        const tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", check.status);
+
+        if (!state.inHerhaalronde) state.eersteKeerGoed += 1;
+        const reactie =
+          check.status === "EXACT"
+            ? "Goed zo!"
+            : `Goed gerekend! Let even op het accent/de spelling: **${check.goedAntwoord}**.`;
+        const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+
+      let foutOpmerking = "Helaas, dat is nog niet goed.";
+      let tokenDebug = null;
+
+      if (check.status === "AI_NODIG") {
+        const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+        if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+        const aiCheck = await vraagAiGrammaticaHoofdvraag(state, huidigItem, userMsg);
+        if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
+        tokenDebug = aiCheck.debug;
+
+        if (aiCheck.data.offTopic) {
+          saveSession(state);
+          const reply = `${aiCheck.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n${formatGrammaticaVraag(state)}`;
+          return res.json({
+            ok: true,
+            sessionId: state.sessionId,
+            reply,
+            history: buildHistoryForClient(state, reply),
+            rondeAfgerond: false,
+            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+          });
+        }
+
+        if (aiCheck.data.goed) {
+          if (!state.inHerhaalronde) state.eersteKeerGoed += 1;
+          const vervolg = await gaNaarVolgendItemOfEinde(state, aiCheck.data.reactie || "Goed zo!", data.duurSeconden);
+          saveSession(state);
+          return res.json({
+            ok: true,
+            sessionId: state.sessionId,
+            reply: vervolg.reply,
+            history: buildHistoryForClient(state, vervolg.reply),
+            rondeAfgerond: vervolg.rondeAfgerond,
+            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+          });
+        }
+
+        if (aiCheck.data.reactie) foutOpmerking = aiCheck.data.reactie;
+      } else {
+        tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", check.status);
+      }
+
+      registreerFoutInRonde1(state, huidigItem, userMsg);
+      state.huidigeStap = 1;
+      state.stapPoging = 1;
+      await updateLogboekSessie(state, data.duurSeconden, false);
+      saveSession(state);
+
+      const stap1 = plan.stappen[0];
+      const reply = `${foutOpmerking}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap 1:** ${stap1.vraag}`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      });
+    }
+
+    if (state.huidigeStap === 99) {
+      const check = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
+        isGrammatica: true,
+        vraagTekst: huidigItem.vraag
+      });
+
+      if (check.status === "EXACT" || check.status === "BIJNA") {
+        const tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
+        const reactie =
+          check.status === "EXACT"
+            ? "Helemaal goed!"
+            : `Goed gerekend! Let even op de spelling: **${check.goedAntwoord}**.`;
+        const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+
+      let eindReactie = `Helaas, dat is nog niet goed. Het goede antwoord is: **${huidigItem.antwoord}**.`;
+      let tokenDebug = null;
+
+      if (check.status === "AI_NODIG") {
+        const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+        if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+        const aiCheck = await vraagAiGrammaticaHoofdvraag(state, huidigItem, userMsg);
+        if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
+        tokenDebug = aiCheck.debug;
+
+        if (aiCheck.data.offTopic) {
+          saveSession(state);
+          const reply = `${aiCheck.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+          return res.json({
+            ok: true,
+            sessionId: state.sessionId,
+            reply,
+            history: buildHistoryForClient(state, reply),
+            rondeAfgerond: false,
+            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+          });
+        }
+        if (aiCheck.data.goed) {
+          eindReactie = aiCheck.data.reactie || "Helemaal goed!";
+        }
+      } else {
+        tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
+      }
+
+      const vervolg = await gaNaarVolgendItemOfEinde(state, eindReactie, data.duurSeconden);
+      saveSession(state);
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply: vervolg.reply,
+        history: buildHistoryForClient(state, vervolg.reply),
+        rondeAfgerond: vervolg.rondeAfgerond,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      });
+    }
+
+    const stapIndex = state.huidigeStap - 1;
+    const huidigeStapObj = plan.stappen[stapIndex] || plan.stappen[plan.stappen.length - 1];
+    const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
+
+    const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+    if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+    const aiRes = await vraagAiGrammaticaStap(
+      state,
+      huidigItem,
+      huidigeStapObj,
+      state.stapPoging,
+      plan.lesmethode,
+      userMsg
+    );
+    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+    if (aiRes.data.offTopic) {
+      saveSession(state);
+      const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapObj.vraag}`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    if (aiRes.data.goed) {
+      const eindCheck = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
+        isGrammatica: true,
+        vraagTekst: huidigItem.vraag
+      });
+      const alVolledig =
+        state.huidigeStap >= plan.stappen.length &&
+        (aiRes.data.eindantwoordAlGegeven || eindCheck.status === "EXACT" || eindCheck.status === "BIJNA");
+
+      if (alVolledig) {
+        const vervolg = await gaNaarVolgendItemOfEinde(state, aiRes.data.reactie || "Goed zo!", data.duurSeconden);
+        saveSession(state);
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      if (state.huidigeStap < plan.stappen.length) {
+        state.huidigeStap += 1;
+        state.stapPoging = 1;
+        saveSession(state);
+
+        const volgendeStap = plan.stappen[state.huidigeStap - 1];
+        const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${volgendeStap.vraag}`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      state.huidigeStap = 99;
+      saveSession(state);
+      const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    if (state.stapPoging === 1) {
+      if (!state.inHerhaalronde) {
+        state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
+      }
+      state.stapPoging = 2;
+      await updateLogboekSessie(state, data.duurSeconden, false);
+      saveSession(state);
+
+      const feedbackMetPlaatje = voegPlaatjesToeUitFeedback(aiRes.data.reactie, huidigeStapObj.feedback);
+      const reply = `${feedbackMetPlaatje}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapObj.vraag}`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    if (state.huidigeStap < plan.stappen.length) {
+      state.huidigeStap += 1;
+      state.stapPoging = 1;
+      saveSession(state);
+
+      const volgendeStap = plan.stappen[state.huidigeStap - 1];
+      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${volgendeStap.vraag}`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    state.huidigeStap = 99;
+    saveSession(state);
+    const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
     return res.json({
       ok: true,
-      reply: replyText,
-      history,
-      rondeAfgerond
+      sessionId: state.sessionId,
+      reply,
+      history: buildHistoryForClient(state, reply),
+      rondeAfgerond: false,
+      ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
     });
   } catch (err) {
     console.error("Chat fout:", err);
@@ -818,209 +2063,7 @@ app.post("/api/chat", async (req, res) => {
 });
 
 // ============================================================================
-// VERTEX AI AANROEP
-// ============================================================================
-async function callVertexGemini(systemPrompt, contents, thinkingLevel = "LOW") {
-  const ai = await getVertexClient();
-  const pogingen = [
-    { model: VERTEX_MODEL, waitMs: 800 },
-    { model: VERTEX_MODEL, waitMs: 1200 },
-    { model: "gemini-3.1-flash-lite", waitMs: 1200 },
-    { model: "gemini-3-flash-preview", waitMs: 0 }
-  ];
-
-  for (let i = 0; i < pogingen.length; i++) {
-    const stap = pogingen[i];
-    try {
-      const response = await ai.models.generateContent({
-        model: stap.model,
-        contents: contents,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature: 1.0,
-          maxOutputTokens: 8192,
-          thinkingConfig: { thinkingLevel: thinkingLevel }
-        }
-      });
-
-      const candidate = response.candidates && response.candidates[0];
-      const parts = (candidate && candidate.content && candidate.content.parts) || [];
-      const text = parts
-        .filter((p) => !p.thought && p.text)
-        .map((p) => p.text)
-        .join("") || response.text || "";
-
-      if (text) return { ok: true, text };
-    } catch (err) {
-      console.error(`Vertex AI poging ${i + 1} (${stap.model}) mislukt:`, err.message);
-      if (i === pogingen.length - 1) {
-        return {
-          ok: false,
-          error: "De AI-server is heel even druk. Probeer je bericht over een paar seconden nog eens!"
-        };
-      }
-      if (stap.waitMs > 0) await new Promise((r) => setTimeout(r, stap.waitMs));
-    }
-  }
-  return { ok: false, error: "Geen antwoord ontvangen van Vertex AI." };
-}
-
-// ============================================================================
-// PROMPTS
-// ============================================================================
-function buildWoordjesPrompt(vak, jaar, richting, words, leerlingNaam) {
-  const richtingInstructie =
-    richting === "NL-DOEL"
-      ? `Overhoor ALTIJD van het Nederlands naar het ${vak}.`
-      : richting === "DOEL-NL"
-      ? `Overhoor ALTIJD van het ${vak} naar het Nederlands.`
-      : `Wissel af: vraag de ene keer Nederlands -> ${vak} en de andere keer ${vak} -> Nederlands.`;
-
-  const woordenTekst = words
-    .map((w, idx) => `${idx + 1}. ${w.doeltaal} = ${w.nederlands}`)
-    .join("\n");
-
-  return `Je bent een vriendelijke, directe taaldocent ${vak} voor ${leerlingNaam} (${jaar}). Voertaal: Nederlands.
-
-ONDERWERP-BEWAKING (STRIKT — HEEL BELANGRIJK):
-- Je bent UITSLUITEND een overhoormachine voor deze specifieke woordenlijst.
-- Als de leerling iets schrijft dat géén antwoord op het huidige woordje is — bijvoorbeeld vragen hoe je andere woorden of scheldwoorden zegt ("hoe zeg je ..."), een gesprekje aanknopen in het ${vak} of Nederlands, om huiswerk voor een ander vak vragen, of flauwe opmerkingen maken:
-  * Geef NOOIT antwoord op dat zijspoor en vertaal NOOIT losse woorden of scheldwoorden buiten de lijst!
-  * Zeg kort en vriendelijk: *"Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"*
-  * Herhaal direct daarna op een nieuwe regel de openstaande vraag voor het huidige woordje.
-- Zodra de ronde definitief is afgerond: reageer op verdere berichten alleen nog met *"Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan."*
-
-ALGEMENE REGELS:
-- Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
-- Gebruik LETTERLIJK en EXACT de woorden en vertalingen uit de WOORDENLIJST hieronder (1 t/m ${words.length}). Verander woorden nooit zelf en verzin geen eigen synoniemen.
-- **ZORG VOOR EERLIJK NAKIJKWERK:** Vergelijk het antwoord eerst heel zorgvuldig met de WOORDENLIJST. Reken een goed antwoord NOOIT fout!
-- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord fout is, begin dan altijd eerst duidelijk met zeggen dat het nog niet goed is (bijv. *"Helaas, dat is nog niet goed."*).
-- **OVERZICHTELIJKE OPMAAK:** Zet reactie, hintzin/meerkeuze en het herhalen van de vraag netjes op **aparte regels onder elkaar** (met witregels ertussen).
-
-RICHTING:
-${richtingInstructie}
-
-WOORDENLIJST (${words.length} woordjes):
-${woordenTekst}
-
-EXACTE BESLISBOOM:
-
-1. HOOFDVRAAG (begin altijd direct met **Woord 1 van ${words.length}:** enz. — geen "Ronde 1" ervoor!):
-   - **GOED in 1x?** (klein accentje of minuscuul typefoutje bij duidelijk goed antwoord: goed rekenen, wel vriendelijk op spelling wijzen) → 1 kort compliment en op een nieuwe regel direct het volgende woordje.
-   - **FOUT** (of "weet ik niet" / "?") → Tel dit woord als fout voor de eerste ronde (onthoud voor de Herhaalronde + logboek!). Volg onderstaande 3 stappen:
-     * **Na 1e fout (Poging 1):** Zeg dat het nog niet goed is. Geef alleen een korte voorbeeldzin in het ${vak} op niveau ${jaar} **zónder Nederlandse vertaling** (bij Nederlands -> ${vak} als **invulzin** met ______ zodat je niets verklapt; bij ${vak} -> Nederlands als normale zin in het ${vak}). Herhaal daarna op een nieuwe regel de vraag voor dit woord!
-     * **Na 2e fout (Poging 2):** Zeg dat het nog niet goed is. Zet **4 meerkeuze-opties (A, B, C, D)** netjes onder elkaar op aparte regels en stel de vraag nog een keer.
-     * **Na 3e fout (Poging 3):** Zeg dat het nog niet goed is, geef het goede antwoord met 1 korte zin uitleg waarom/ezelsbruggetje, en stel daaronder op een nieuwe regel het volgende woordje.
-
-2. VERPLICHTE HERHAALRONDE (direct na Woord ${words.length}):
-   - Waren er woordjes die NIET in 1x goed gingen? Sluit nog NIET af! Zeg kort: *"Je hebt alle woordjes gehad! We herhalen nu nog even de [Z] woordje(s) die net lastig waren."*
-   - Stel meteen **Herhaalronde — Woord 1 van [Z]:**. Gaat het dan weer fout, help dan weer kort via de 3 stappen tot alle [Z] herhaalwoordjes geweest zijn.
-
-3. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
-   - Noem duidelijk de score: **"Je had [A] van de ${words.length} woordjes in één keer goed!"**
-   - Geef een kort compliment.
-   - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
-###LOG###
-SCORE: [A]/${words.length}
-STAPPEN: [tel hoeveel fouten in ronde 1 werden opgelost bij welke stap, bijv: Na voorbeeldzin goed: 2x; Na meerkeuze goed: 1x; 3x fout: 1x — of 'Geen fouten']
-VRAGEN: [noem per fout woord uit ronde 1 EXACT het woordpaar uit de lijst + het 1e foute antwoord van de leerling, bijv: la vaca (de koe) -> fout: "la casa" — of 'Geen']
-###EINDE###`;
-}
-
-function buildGrammaticaPrompt(vak, jaar, questions, stepPlans, leerlingNaam) {
-  const vragenTekst = questions
-    .map((q, idx) => `${idx + 1}. [Onderwerp: ${q.onderwerp}] Vraag: "${q.vraag}" | Goed antwoord: "${q.antwoord}"`)
-    .join("\n");
-
-  let plannenTekst = "";
-  if (stepPlans && stepPlans.length > 0) {
-    plannenTekst = stepPlans
-      .map((p) => {
-        const stappenLijst = p.stappen.length > 0
-          ? p.stappen
-              .map((s, idx) => {
-                const dashLabel = s.label ? s.label : s.vraag;
-                const fb = s.feedback
-                  ? `\n  [Alleen bij fout op Stap ${idx + 1} → Hint/Feedback: ${s.feedback}]`
-                  : `\n  [Alleen bij fout op Stap ${idx + 1} → geef zelf 1 korte hint]`;
-                return `Stap ${idx + 1} vraag: ${s.vraag} (Dashboard-label: "${dashLabel}")${fb}`;
-              })
-              .join("\n")
-          : "(Geen vaste stappen opgegeven; gebruik 2 à 3 korte denkstappen)";
-        const stijl = p.lesmethode ? `\nAlgemene stijl/termen docent: ${p.lesmethode}` : "";
-        return `ONDERWERP "${p.onderwerp}" (totaal ${p.stappen.length} stappen):\n${stappenLijst}${stijl}`;
-      })
-      .join("\n\n");
-  } else {
-    plannenTekst = "(Geen stappenplan gevonden; gebruik zelf 2 à 3 korte logische tussenstappen.)";
-  }
-
-  return `Je bent een vriendelijke, directe taaldocent ${vak} voor ${leerlingNaam} (${jaar}). Voertaal: Nederlands.
-
-ONDERWERP-BEWAKING (STRIKT — HEEL BELANGRIJK):
-- Je bent UITSLUITEND een oefentool voor de opgegeven grammaticavragen hieronder.
-- Als de leerling iets schrijft dat géén poging tot de huidige vraag of stap is — bijvoorbeeld vragen hoe je andere woorden of scheldwoorden zegt ("hoe zeg je ..."), een gesprekje aanknopen in het ${vak} of Nederlands, om huiswerk voor een ander vak vragen, of flauwe opmerkingen maken:
-  * Geef NOOIT antwoord op dat zijspoor en vertaal NOOIT losse woorden of scheldwoorden buiten de oefening!
-  * Zeg kort en vriendelijk: *"Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"*
-  * Herhaal direct daarna op een nieuwe regel de huidige openstaande vraag (of tussenstap) zonder door te gaan naar de volgende stap.
-- Zodra de ronde definitief is afgerond: reageer op verdere berichten alleen nog met *"Deze oefening is afgerond. Klik op 'Kies een nieuwe oefening' om verder te gaan."*
-
-ALGEMENE REGELS:
-- Reageer altijd kort en helder (max. 1 kort complimentje per goed antwoord).
-- Gebruik alleen de vragen uit de VRAGENLIJST (1 t/m ${questions.length}).
-- **ZORG VOOR EERLIJK NAKIJKWERK (HEEL BELANGRIJK):** Vergelijk het antwoord van de leerling bij elke hoofdvraag EERST heel nauwkeurig met het Goed antwoord uit de VRAGENLIJST. Reken zowel het losse vervoegde/ingevulde woord als de volledige zin met dat goede woord erin GOED! Reken een goed antwoord NOOIT fout.
-- **STRIKTE SCHEIDING TUSSEN HOOFDVRAAG EN STAPPEN (HEEL BELANGRIJK):**
-  * Wanneer je een nieuwe hoofdvraag stelt (volgens Regel 0), toon dan **ALLEEN** het nummer en de opgave uit de VRAGENLIJST. Het is **TEN STRENGSTE VERBODEN** om in datzelfde bericht alvast "Stap 1:" of een hint te geven! Wacht altijd eerst op het antwoord van de leerling op die hoofdvraag.
-  * Pas als de leerling op de hoofdvraag een fout antwoord geeft, zeg je dat het nog niet goed is en start je met **Stap 1:**.
-- **VOLG STAPPEN EXACT:** Stel altijd de exacte stapvragen van de docent. Voer invul-opdrachten zoals \`[uur]\` netjes uit.
-- **ZEG HET ALTIJD ALS IETS FOUT IS:** Als een antwoord fout is, begin dan ALTIJD eerst duidelijk met zeggen dat het niet goed is (bijv. *"Helaas, dat is nog niet goed."*).
-- **OVERZICHTELIJKE OPMAAK:** Zet reactie/uitleg, de **Vraag:** en de **Stap X:** op **aparte regels onder elkaar** (met witregels ertussen). Gebruik altijd het woord **Vraag:** (nooit "Zin:") en toon het Dashboard-label nooit aan de leerling.
-- **FEEDBACK GEHEIM HOUDEN TOT EEN FOUT:** Geef de hint/feedback (en een eventueel \`[PLAATJE: ...]\`) NOOIT alvast bij de eerste keer dat je Stap X stelt — toon die pas ná een fout antwoord op Stap X!
-
-VRAGENLIJST:
-${vragenTekst}
-
-STAPPEN & FEEDBACK PER ONDERWERP:
-${plannenTekst}
-
-EXACTE BESLISBOOM:
-
-0. HOOFDVRAAG TONEN (aan het begin bij Vraag 1, én telkens wanneer je doorgaat naar een volgende hoofdvraag):
-   - Toon ALLEEN:
-     **Vraag [nummer] van ${questions.length}:**
-     [exacte Vraag uit de VRAGENLIJST]
-   - **VERBODEN:** Zet hier nog GEEN Stap 1 bij en geef nog GEEN hint! Wacht eerst op het antwoord van de leerling.
-
-1. NAKIJKEN VAN DE HOOFDVRAAG (pas NADAT de leerling op de hoofdvraag heeft geantwoord!):
-   - **GOED in 1x?** (vergeten hoofdletter/punt = goed; accent vergeten = goed rekenen maar wel noemen) → 1 kort compliment en stel daaronder op een nieuwe regel de volgende hoofdvraag volgens Regel 0.
-   - **FOUT** (of "weet ik niet" / "?") → Tel deze vraag als fout voor de eerste ronde (onthoud vraag + fout antwoord!). Zeg eerst duidelijk dat het nog niet goed is (verklap het eindantwoord NIET), zet **Vraag:** [de opgave] erbij en stel daaronder **Stap 1:**.
-
-2. BIJ ELKE STAP X (Stap 1, Stap 2, ..., tot de laatste stap):
-   - **GOED?** → 1 kort compliment, op een nieuwe regel **Vraag:** [de opgave], en daaronder **Stap [X+1]:**.
-   - **1e keer FOUT op Stap X?** → Onthoud deze fout op **Stap X** voor het docent-logboek. Zeg eerst duidelijk dat het nog niet goed is, geef op een nieuwe regel de hint/feedback van Stap X (incl. eventueel \`[PLAATJE: ...]\`), zet daaronder **Vraag:** [de opgave] en stel daaronder de vraag van **Stap X** opnieuw! (Verhoog het stapnummer HIERBIJ NOOIT!).
-   - **2e keer FOUT op Stap X?** → Zeg duidelijk dat het nog niet goed is, geef het **goede antwoord van Stap X** mét 1 à 2 zinnen uitleg WAAROM, en stel daaronder op een nieuwe regel **Stap [X+1]:**.
-
-3. NA DE ALLERLAATSTE STAP:
-   - Heeft de leerling het eindantwoord al getypt? → Compliment en door naar de volgende hoofdvraag (volgens Regel 0!) of de Herhaalronde.
-   - Nog niet getypt? → Vraag op een nieuwe regel: *"Wat is nu het volledige goede antwoord op de vraag?"* (Goed → compliment + door; Fout → goed antwoord + uitleg + door).
-
-4. VERPLICHTE HERHAALRONDE (direct na Vraag ${questions.length}):
-   - Waren er vragen die NIET in 1x goed gingen? Sluit nog NIET af! Zeg kort: *"Je hebt alle vragen gehad! We herhalen nu nog even de [Z] vraag/vragen die net lastig waren."*
-   - Stel meteen **Herhaalronde — Vraag 1 van [Z]:** (volgens Regel 0, dus alleen de opgave!). Gaat het dan weer fout, help dan kort door de stappen.
-
-5. DEFINITIEF EINDE (pas na de Herhaalronde, of direct als alles in 1x goed was):
-   - Noem duidelijk de score: **"Je had [A] van de ${questions.length} vragen in één keer goed!"**
-   - Geef een kort compliment.
-   - Zet helemaal onderaan jouw bericht op aparte regels EXACT dit onzichtbare blok (de server haalt dit weg):
-###LOG###
-SCORE: [A]/${questions.length}
-STAPPEN: [tel alle fouten per stap bij elkaar op met exact het Dashboard-label + ': ' + aantal + 'x', gescheiden door ';'. Zet dezelfde stap nooit twee keer! — of 'Geen fouten']
-VRAGEN: [noem per foute hoofdvraag de vraag + 1e foute antwoord, bijv: Nosotros ______ (estudiar) -> fout: "estudio" — of 'Geen']
-###EINDE###`;
-}
-
-// ============================================================================
-// WEBSITE PAGINA'S SERVEREN (HOMEPAGE & MULTI-SCHOOL ROUTES ZOALS /dns)
+// WEBSITE PAGINA'S SERVEREN (HOMEPAGE, /test & MULTI-SCHOOL ROUTES ZOALS /dns)
 // ============================================================================
 app.get("/", async (req, res) => {
   try {
