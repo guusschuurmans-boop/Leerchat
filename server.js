@@ -418,6 +418,7 @@ function buildHistoryForClient(state, replyText) {
     poging: state.poging,
     meerkeuzeJuisteLetter: state.meerkeuzeJuisteLetter || "",
     huidigeStap: state.huidigeStap,
+    huidigeStapTekst: state.huidigeStapTekst || "",
     stapPoging: state.stapPoging,
     stapAntwoorden: state.stapAntwoorden || [],
     eersteKeerGoed: state.eersteKeerGoed,
@@ -730,6 +731,22 @@ function getStepPlanForOnderwerp(state, onderwerp) {
   };
 }
 
+function isDynamicStep(vraagTekst) {
+  return /\[[^\]]+\]|vraag\s+alleen:|vul\s+.*in\s+op\s+de\s+plek/i.test(String(vraagTekst || ""));
+}
+
+function cleanFallbackStepText(vraagTekst, laatsteAntwoord) {
+  let tekst = String(vraagTekst || "").trim();
+  const vraagAlleenMatch = tekst.match(/vraag\s+alleen:\s*(.+)$/i);
+  if (vraagAlleenMatch) {
+    tekst = vraagAlleenMatch[1].trim();
+  }
+  if (laatsteAntwoord) {
+    tekst = tekst.replace(/\[[^\]]+\]/g, String(laatsteAntwoord).trim());
+  }
+  return tekst;
+}
+
 function registreerFoutInRonde1(state, item, leerlingAntwoord) {
   if (state.inHerhaalronde) return;
   const bestaatAl = state.fouteItems.some((f) => f._uid === item._uid);
@@ -753,6 +770,7 @@ function voegPlaatjesToeUitFeedback(reactie, feedbackRaw) {
 async function gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden) {
   state.meerkeuzeJuisteLetter = "";
   state.stapAntwoorden = [];
+  state.huidigeStapTekst = "";
 
   if (!state.inHerhaalronde) {
     state.huidigIndex += 1;
@@ -1012,10 +1030,12 @@ Antwoord leerling: "${leerlingAntwoord}"`;
   return callVertexGeminiJSON("Grammatica-hoofdvraag-check", systemPrompt, userMsg, "MINIMAL");
 }
 
-async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, leerlingAntwoord) {
+async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, leerlingAntwoord, volgendeStap = null) {
   const feedbackZonderPlaatje = String(stap.feedback || "")
     .replace(/\[PLAATJE:[^\]]+\]/gi, "")
     .trim();
+
+  const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
 
   const stappenOverzicht = (plan.stappen || [])
     .slice(0, stap.nummer)
@@ -1026,6 +1046,8 @@ async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, 
     ? state.stapAntwoorden.join(" | ")
     : "geen";
 
+  const heeftVolgendeInstructie = volgendeStap && isDynamicStep(volgendeStap.vraag);
+
   const stapInstructie =
     stapPoging === 1
       ? `1e keer FOUT op deze stap: Zeg kort en natuurlijk dat het nog niet klopt (varieer je woordkeus, bijv. "Net niet!", "Kijk nog even goed:", "Bijna, ..."). Geef op een nieuwe regel de hint${
@@ -1033,9 +1055,19 @@ async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, 
         }. Herhaal de stapvraag NIET zelf (dat doet de server).`
       : `2e keer FOUT op deze stap: Zeg kort dat het nog niet klopt, geef het goede antwoord op deze stap met 1 à 2 korte zinnen uitleg WAAROM.`;
 
+  const volgendeStapRegel = heeftVolgendeInstructie
+    ? `\n7. VOLGENDE STAP FORMULEREN (VERPLICHT als je doorgaat naar de volgende stap — bij "goed": true OF bij 2e keer fout!):
+   Voer deze instructie voor Stap ${volgendeStap.nummer} uit en zet ALLÉÉN de kant-en-klare vraag voor de leerling in het JSON-veld "volgendeStapVraag":
+   Instructie Stap ${volgendeStap.nummer}: "${volgendeStap.vraag}"`
+    : "";
+
+  const jsonSchemaTekst = heeftVolgendeInstructie
+    ? `{"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst", "volgendeStapVraag": "kant-en-klare vraag of leeg"}`
+    : `{"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst"}`;
+
   const systemPrompt = `Je bent een vriendelijke taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
 Beoordeel alleen het antwoord op de huidige tussenstap. Vertaal NOOIT andere woorden buiten de oefening.
-Geef altijd strikt JSON terug: {"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst"}.
+Geef altijd strikt JSON terug: ${jsonSchemaTekst}.
 
 STRIKTE NAKIJKREGELS (HEEL BELANGRIJK):
 1. NEGEER HOOFDLETTERS, KLEINE LETTERS, STREEPJES EN LEESTEKENS: "E", "e" en "-e" zijn ALLEMAAL GOED! Ook "com-" en "com" zijn allebei goed!
@@ -1044,13 +1076,13 @@ STRIKTE NAKIJKREGELS (HEEL BELANGRIJK):
 4. Is het antwoord inhoudelijk goed? Zet "goed": true, "offTopic": false en geef 1 kort compliment in "reactie".
 5. Zet "eindantwoordAlGegeven": true als de leerling het volledige eindantwoord ("${hoofdvraag.antwoord}") al direct goed heeft genoemd.
 6. Is het écht fout: zet "goed": false, "offTopic": false, "eindantwoordAlGegeven": false, en volg voor "reactie":
-${stapInstructie}
+${stapInstructie}${volgendeStapRegel}
 ${plan.lesmethode ? `Stijl/termen docent: ${plan.lesmethode}` : ""}`;
 
   const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
 Stappenplan t/m nu: ${stappenOverzicht}
 Eerdere stap-antwoorden: ${eerdereAntwoorden}
-Huidige stap (${stap.nummer}): "${stap.vraag}"${feedbackZonderPlaatje ? `\nAchtergrond/feedback docent: "${feedbackZonderPlaatje}"` : ""}
+Huidige stap (${stap.nummer}): "${huidigeStapTekst}"${feedbackZonderPlaatje ? `\nAchtergrond/feedback docent: "${feedbackZonderPlaatje}"` : ""}
 Poging op deze stap: ${stapPoging}
 Antwoord leerling: "${leerlingAntwoord}"`;
 
@@ -1371,6 +1403,7 @@ app.post("/api/start-woordjes", async (req, res) => {
       poging: 1,
       meerkeuzeJuisteLetter: "",
       huidigeStap: 0,
+      huidigeStapTekst: "",
       stapPoging: 1,
       stapAntwoorden: [],
       eersteKeerGoed: 0,
@@ -1465,7 +1498,7 @@ app.post("/api/start-grammatica", async (req, res) => {
           const fb = String(r[`feedback_${nr}`] || "").trim();
           if (!rawVraag) continue;
 
-const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/);
+          const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/);
           if (labelMatch) {
             stappen.push({ nummer: nr, label: labelMatch[1].trim(), vraag: labelMatch[2].trim(), feedback: fb });
           } else {
@@ -1512,6 +1545,7 @@ const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/);
       poging: 1,
       meerkeuzeJuisteLetter: "",
       huidigeStap: 0,
+      huidigeStapTekst: "",
       stapPoging: 1,
       stapAntwoorden: [],
       eersteKeerGoed: 0,
@@ -1871,11 +1905,12 @@ app.post("/api/chat", async (req, res) => {
       state.huidigeStap = 1;
       state.stapPoging = 1;
       state.stapAntwoorden = [];
+      const stap1 = plan.stappen[0];
+      state.huidigeStapTekst = cleanFallbackStepText(stap1.vraag, "");
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
-      const stap1 = plan.stappen[0];
-      const reply = `${foutOpmerking}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap 1:** ${stap1.vraag}`;
+      const reply = `${foutOpmerking}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap 1:** ${state.huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -1954,6 +1989,8 @@ app.post("/api/chat", async (req, res) => {
 
     const stapIndex = state.huidigeStap - 1;
     const huidigeStapObj = plan.stappen[stapIndex] || plan.stappen[plan.stappen.length - 1];
+    const huidigeStapTekst = state.huidigeStapTekst || huidigeStapObj.vraag;
+    const volgendeStapObj = state.huidigeStap < plan.stappen.length ? plan.stappen[state.huidigeStap] : null;
     const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
 
     const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
@@ -1965,13 +2002,14 @@ app.post("/api/chat", async (req, res) => {
       huidigeStapObj,
       state.stapPoging,
       plan,
-      userMsg
+      userMsg,
+      volgendeStapObj
     );
     if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
     if (aiRes.data.offTopic) {
       saveSession(state);
-      const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapObj.vraag}`;
+      const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2006,13 +2044,15 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      if (state.huidigeStap < plan.stappen.length) {
+      if (volgendeStapObj) {
         state.huidigeStap += 1;
         state.stapPoging = 1;
+        const aiVolgende = String(aiRes.data.volgendeStapVraag || "").trim();
+        state.huidigeStapTekst =
+          aiVolgende || cleanFallbackStepText(volgendeStapObj.vraag, userMsg);
         saveSession(state);
 
-        const volgendeStap = plan.stappen[state.huidigeStap - 1];
-        const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${volgendeStap.vraag}`;
+        const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
         return res.json({
           ok: true,
           sessionId: state.sessionId,
@@ -2024,6 +2064,7 @@ app.post("/api/chat", async (req, res) => {
       }
 
       state.huidigeStap = 99;
+      state.huidigeStapTekst = "";
       saveSession(state);
       const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
       return res.json({
@@ -2045,7 +2086,7 @@ app.post("/api/chat", async (req, res) => {
       saveSession(state);
 
       const feedbackMetPlaatje = voegPlaatjesToeUitFeedback(aiRes.data.reactie, huidigeStapObj.feedback);
-      const reply = `${feedbackMetPlaatje}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapObj.vraag}`;
+      const reply = `${feedbackMetPlaatje}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2058,13 +2099,15 @@ app.post("/api/chat", async (req, res) => {
 
     state.stapAntwoorden.push(`Stap ${state.huidigeStap}: (uitgelegd)`);
 
-    if (state.huidigeStap < plan.stappen.length) {
+    if (volgendeStapObj) {
       state.huidigeStap += 1;
       state.stapPoging = 1;
+      const aiVolgende = String(aiRes.data.volgendeStapVraag || "").trim();
+      state.huidigeStapTekst =
+        aiVolgende || cleanFallbackStepText(volgendeStapObj.vraag, "");
       saveSession(state);
 
-      const volgendeStap = plan.stappen[state.huidigeStap - 1];
-      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${volgendeStap.vraag}`;
+      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2076,6 +2119,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     state.huidigeStap = 99;
+    state.huidigeStapTekst = "";
     saveSession(state);
     const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
     return res.json({
