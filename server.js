@@ -5,6 +5,7 @@ const { createClient } = require("@supabase/supabase-js");
 const { GoogleGenAI } = require("@google/genai");
 
 const app = express();
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "public"), { index: false }));
 
@@ -23,6 +24,8 @@ const LIVE_SESSIE_MAX_UUR = 3;
 const MAX_AI_AANROEPEN_PER_UUR = 500;
 const MENU_CACHE_MS = 120 * 1000;
 const SESSION_TTL_MS = 3 * 3600 * 1000;
+const SYNONIEM_CACHE_MS = 10 * 60 * 1000;
+const MAX_SYNONIEM_CACHE = 5000;
 const STATE_PREFIX = "__LEERCHAT_TOKEN__:";
 const STATE_SECRET = crypto
   .createHash("sha256")
@@ -36,7 +39,9 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 const menuCache = new Map();
 const authCache = new Map();
 const rateLimitMap = new Map();
+const ipFoutMap = new Map();
 const sessionMap = new Map();
+const synoniemCache = new Map();
 
 let cachedProjectId = (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT || "").trim();
 let vertexAIClient = null;
@@ -57,6 +62,59 @@ async function getVertexClient() {
     location: VERTEX_LOCATION
   });
   return vertexAIClient;
+}
+
+// ============================================================================
+// SERVER-SIDE GEVARIEERDE REACTIES (0 OUTPUT-TOKENS!)
+// ============================================================================
+const REACTIES_GOED = ["Goed zo!", "Klopt helemaal!", "Netjes!", "Helemaal goed!"];
+const REACTIES_FOUT_MC = [
+  "Nog niet helemaal! Probeer het met deze opties:",
+  "Helaas, die klopt nog niet. Welke van deze is goed?",
+  "Net niet goed — kies hieronder de juiste optie:"
+];
+const REACTIES_FOUT_GRAM = [
+  "Dat klopt nog niet helemaal — we doen hem samen stap voor stap!",
+  "Net niet! Geen probleem, we pakken hem stap voor stap aan.",
+  "Nog niet goed, laten we samen even naar de stappen kijken!"
+];
+const REACTIES_FOUT_STAP = ["Net niet!", "Nog niet helemaal!", "Kijk nog even goed:"];
+const REACTIES_KWARTJE = [
+  "Mooi, het kwartje is gevallen!",
+  "Yes, je ziet het helemaal!",
+  "Super, je hebt hem al door!"
+];
+
+function kiesReactie(lijst) {
+  return lijst[Math.floor(Math.random() * lijst.length)];
+}
+
+async function vertraagBijVeelFouten(bucket, req, maxZonderWachten) {
+  const nu = Date.now();
+  if (ipFoutMap.size > 2000) {
+    for (const [k, v] of ipFoutMap.entries()) {
+      if (nu > v.resetAt) ipFoutMap.delete(k);
+    }
+  }
+
+  const rawIp =
+    req.ip ||
+    String(req.headers["x-forwarded-for"] || "").split(",")[0] ||
+    (req.socket && req.socket.remoteAddress) ||
+    "onbekend";
+  const ip = String(rawIp).trim().replace(/^::ffff:/, "") || "onbekend";
+  const key = `${bucket}:${ip}`;
+
+  let entry = ipFoutMap.get(key);
+  if (!entry || nu > entry.resetAt) {
+    entry = { count: 0, resetAt: nu + 60 * 1000 };
+  }
+  entry.count += 1;
+  ipFoutMap.set(key, entry);
+
+  if (entry.count > maxZonderWachten) {
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 
 // ============================================================================
@@ -205,7 +263,7 @@ async function controleerEnTelAiLimiet(school, rawCode, telMeeVoorLimiet = true)
 }
 
 // ============================================================================
-// GRATIS SLIMME ANTWOORD-CHECK (0 TOKENS, INCL. HAAKJES-ONDERSTEUNING)
+// GRATIS SLIMME ANTWOORD-CHECK & BLIJVENDE SUPABASE SYNONIEMEN-CACHE
 // ============================================================================
 function normalizeText(str) {
   return String(str || "")
@@ -236,6 +294,92 @@ function levenshtein(a, b) {
     }
   }
   return dp[m][n];
+}
+
+function buildSynoniemCacheKey(school, vak, jaar, richting, vraag, goedAntwoord, leerlingAntwoord) {
+  return [
+    school,
+    String(vak || "").toLowerCase(),
+    String(jaar || "").toLowerCase(),
+    richting || "",
+    normalizeText(vraag),
+    normalizeText(goedAntwoord),
+    normalizeText(leerlingAntwoord)
+  ].join("|");
+}
+
+function setSynoniemInRam(cacheKey, goed) {
+  const nu = Date.now();
+  if (synoniemCache.size >= MAX_SYNONIEM_CACHE) {
+    for (const [k, v] of synoniemCache.entries()) {
+      if (nu > v.expiresAt) synoniemCache.delete(k);
+    }
+    while (synoniemCache.size >= MAX_SYNONIEM_CACHE) {
+      const oldestKey = synoniemCache.keys().next().value;
+      if (!oldestKey) break;
+      synoniemCache.delete(oldestKey);
+    }
+  }
+  synoniemCache.delete(cacheKey);
+  synoniemCache.set(cacheKey, {
+    goed: Boolean(goed),
+    expiresAt: nu + SYNONIEM_CACHE_MS
+  });
+}
+
+async function getCachedJudgment(school, key) {
+  const nu = Date.now();
+  const cached = synoniemCache.get(key);
+  if (cached && nu < cached.expiresAt) {
+    return { goed: cached.goed };
+  }
+  if (cached) synoniemCache.delete(key);
+
+  try {
+    const { data, error } = await supabase
+      .from("synoniemen")
+      .select("goed")
+      .eq("school", school)
+      .eq("cache_key", key)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Fout bij ophalen synoniem uit Supabase:", error.message);
+      return null;
+    }
+    if (!data) return null;
+
+    setSynoniemInRam(key, data.goed);
+    return { goed: Boolean(data.goed) };
+  } catch (e) {
+    console.error("Fout bij ophalen synoniem uit Supabase:", e.message);
+    return null;
+  }
+}
+
+async function slaSynoniemOp(school, info) {
+  setSynoniemInRam(info.cacheKey, info.goed);
+
+  try {
+    const { error } = await supabase.from("synoniemen").upsert(
+      {
+        school,
+        onderdeel: info.onderdeel,
+        vak: info.vak,
+        leerjaar: info.jaar,
+        richting: info.richting || "",
+        vraag: info.vraag,
+        verwacht_antwoord: info.verwachtAntwoord,
+        leerling_antwoord: info.leerlingAntwoord,
+        goed: Boolean(info.goed),
+        cache_key: info.cacheKey
+      },
+      { onConflict: "cache_key" }
+    );
+    if (error) console.error("Fout bij opslaan synoniem in Supabase:", error.message);
+  } catch (e) {
+    console.error("Fout bij opslaan synoniem in Supabase:", e.message);
+  }
 }
 
 function bouwKandidaten(goedAntwoordRaw, opties = {}) {
@@ -285,18 +429,20 @@ function checkAntwoordSlim(leerlingAntwoord, goedAntwoordRaw, opties = {}) {
     }
   }
 
-  const userPlain = stripAccents(userNorm);
-  for (const kand of alle) {
-    const kandNorm = normalizeText(kand);
-    const kandPlain = stripAccents(kandNorm);
-    if (!kandPlain) continue;
+  if (!opties.isGrammatica) {
+    const userPlain = stripAccents(userNorm);
+    for (const kand of alle) {
+      const kandNorm = normalizeText(kand);
+      const kandPlain = stripAccents(kandNorm);
+      if (!kandPlain) continue;
 
-    if (userPlain === kandPlain) {
-      return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "accent" };
-    }
+      if (userPlain === kandPlain) {
+        return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "accent" };
+      }
 
-    if (kandPlain.length >= 5 && levenshtein(userPlain, kandPlain) === 1) {
-      return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "spelling" };
+      if (kandPlain.length >= 5 && levenshtein(userPlain, kandPlain) === 1) {
+        return { status: "BIJNA", goedAntwoord: primaireNaam, reden: "spelling" };
+      }
     }
   }
 
@@ -979,55 +1125,54 @@ async function callVertexGeminiJSON(label, systemPrompt, userMessage, thinkingLe
 async function vraagAiWoordjesSynoniem(state, item, leerlingAntwoord) {
   const richtingTekst =
     item.vraagRichting === "NL-DOEL"
-      ? `Nederlands ("${item.nederlands}") -> ${state.vak} ("${item.doeltaal}")`
-      : `${state.vak} ("${item.doeltaal}") -> Nederlands ("${item.nederlands}")`;
+      ? `NL "${item.nederlands}" -> ${state.vak} "${item.doeltaal}"`
+      : `${state.vak} "${item.doeltaal}" -> NL "${item.nederlands}"`;
   const heeftServerAfleiders = Array.isArray(item.afleiders) && item.afleiders.length >= 3;
   const goedAntwoord = item.vraagRichting === "NL-DOEL" ? item.doeltaal : item.nederlands;
 
   if (state.poging === 1 && !heeftServerAfleiders) {
-    const systemPrompt = `Je bent een taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
-Beoordeel één woordje. Vertaal NOOIT andere woorden buiten deze oefening.
-Geef strikt JSON: {"goed": boolean, "offTopic": boolean, "juisteLetter": "A"|"B"|"C"|"D"|"", "reactie": "tekst"}.
-- Off-topic (kletsen/"hoe zeg je..."): "goed": false, "offTopic": true, "juisteLetter": "", "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
-- Geldig synoniem/juiste vertaling (hoofdletters/lidwoord/haakjes negeren): "goed": true, "offTopic": false, "juisteLetter": "", 1 kort compliment in "reactie".
-- Fout: "goed": false, "offTopic": false, zet in "reactie" vriendelijk dat het nog niet klopt + 4 meerkeuze-opties (A, B, C, D) onder elkaar en zet in "juisteLetter" de letter van "${goedAntwoord}".`;
+    const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Geldig synoniem/vertaling (negeer hoofdletters/lidwoord/haakjes)?
+JSON: {"goed":bool,"offTopic":bool,"juisteLetter":"A"|"B"|"C"|"D"|"","reactie":str}.
+offTopic=ALLEEN kletsen/schelden/vraag buiten oefening (NOOIT bij foute vertaling).
+Bij fout: zet in reactie dat het nog niet klopt + 4 opties A-D onder elkaar, en juisteLetter van "${goedAntwoord}".`;
 
     return callVertexGeminiJSON(
       "Woordjes-synoniem+MC-backup",
       systemPrompt,
-      `Woordpaar: ${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
+      `${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
       "MINIMAL"
     );
   }
 
-  const systemPrompt = `Je bent een taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
-Beoordeel ALLEEN of het antwoord een geldig synoniem of juiste vertaling is (negeer hoofdletters en eventueel lidwoord/haakjes-uitleg). Vertaal NOOIT andere woorden.
-Geef strikt JSON: {"goed": boolean, "offTopic": boolean, "reactie": "max 1 korte zin"}.
-- Off-topic (kletsen/"hoe zeg je..."/ander vak): "goed": false, "offTopic": true, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
-- Goed synoniem: "goed": true, "offTopic": false, "reactie": "Goed zo!".
-- Fout: "goed": false, "offTopic": false, "reactie": "Nog niet helemaal! Probeer het met de opties hieronder:".`;
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Geldig synoniem/vertaling (negeer hoofdletters/lidwoord/haakjes)?
+JSON: {"goed":bool,"offTopic":bool} (offTopic=ALLEEN kletsen/schelden/vraag buiten oefening, NOOIT bij foute vertaling).`;
 
   return callVertexGeminiJSON(
     `Woordjes-synoniem-poging-${state.poging}`,
     systemPrompt,
-    `Woordpaar: ${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
+    `${richtingTekst}\nAntwoord: "${leerlingAntwoord}"`,
     "MINIMAL"
   );
 }
 
-async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
-  const systemPrompt = `Je bent een vriendelijke taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
-Beoordeel ALLEEN of het antwoord op de hoofdvraag goed is.
-Geef strikt JSON terug: {"goed": boolean, "offTopic": boolean, "reactie": "max 1 korte zin"}.
-- Off-topic (kletsen/"hoe zeg je..."/ander vak): zet "goed": false, "offTopic": true, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
-- Reken het antwoord GOED ("goed": true) als het inhoudelijk juist is (negeer hoofdletters/leestekens/vergeten accent; ook als alleen het vervoegde woord staat, de hele zin goed is, of het onderwerp zoals "nosotros" is weggelaten als dat grammaticaal klopt). Geef 1 kort compliment in "reactie".
-- Als het fout is: zet "goed": false, "offTopic": false, "reactie": "Dat klopt nog niet helemaal, we doen hem samen stap voor stap!" (verklap het eindantwoord NIET!).`;
+async function vraagAiGrammaticaEindantwoordEnUitleg(state, hoofdvraag, leerlingAntwoord, alleenUitleg = false) {
+  const stappenTekst = (state.stapAntwoorden || []).length > 0 ? state.stapAntwoorden.join(" | ") : "geen";
+  const userMsg = `Vraag: "${hoofdvraag.vraag}"\nDoorlopen stappen: ${stappenTekst}\nGoed antwoord: "${hoofdvraag.antwoord}"\nAntwoord leerling: "${leerlingAntwoord}"`;
 
-  const userMsg = `Vraag: "${hoofdvraag.vraag}"
-Verwacht antwoord: "${hoofdvraag.antwoord}"
-Antwoord leerling: "${leerlingAntwoord}"`;
+  if (alleenUitleg) {
+    const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Het eindantwoord van de leerling klopt nog niet.
+Geef het goede antwoord (**${hoofdvraag.antwoord}**) en leg in maximaal 2 korte zinnen uit wat er bij dit laatste stapje misging.
+JSON: {"uitleg":str}`;
+    return callVertexGeminiJSON("Grammatica-eindantwoord-uitleg", systemPrompt, userMsg, "MINIMAL");
+  }
 
-  return callVertexGeminiJSON("Grammatica-hoofdvraag-check", systemPrompt, userMsg, "MINIMAL");
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel eindantwoord (negeer hoofdletters en leestekens, maar wees STRENG op spelling en accenten; los woord, hele zin of weggelaten onderwerp zoals nosotros mag).
+JSON: {"goed":bool,"offTopic":bool,"uitleg":str}.
+offTopic=ALLEEN kletsen/schelden/vraag buiten oefening.
+Bij goed=true of offTopic=true: zet "uitleg":"".
+Bij goed=false en offTopic=false: geef in "uitleg" het goede antwoord (**${hoofdvraag.antwoord}**) + maximaal 2 korte zinnen WAAROM het fout was.`;
+
+  return callVertexGeminiJSON("Grammatica-eindantwoord-check+uitleg", systemPrompt, userMsg, "MINIMAL");
 }
 
 async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, leerlingAntwoord, volgendeStap = null) {
@@ -1050,43 +1195,38 @@ async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, 
 
   const stapInstructie =
     stapPoging === 1
-      ? `1e keer FOUT op deze stap: Zeg kort en natuurlijk dat het nog niet klopt (varieer je woordkeus, bijv. "Net niet!", "Kijk nog even goed:", "Bijna, ..."). Geef op een nieuwe regel de hint${
-          feedbackZonderPlaatje ? `: "${feedbackZonderPlaatje}"` : " (1 korte gerichte hint)"
-        }. Herhaal de stapvraag NIET zelf (dat doet de server).`
-      : `2e keer FOUT op deze stap: Zeg kort dat het nog niet klopt, geef het goede antwoord op deze stap met 1 à 2 korte zinnen uitleg WAAROM.`;
+      ? `Poging 1 fout: zeg kort dat het niet klopt + geef hint${
+          feedbackZonderPlaatje ? `: "${feedbackZonderPlaatje}"` : " (1 korte hint)"
+        }. Herhaal stapvraag niet.`
+      : `Poging 2 fout: zeg kort dat het niet klopt + geef juiste stap-antwoord met 1-2 korte zinnen uitleg.`;
 
   const volgendeStapRegel = heeftVolgendeInstructie
-    ? `\n7. VOLGENDE STAP FORMULEREN (VERPLICHT als je doorgaat naar de volgende stap — bij "goed": true OF bij 2e keer fout!):
-   Voer deze instructie voor Stap ${volgendeStap.nummer} uit en zet ALLÉÉN de kant-en-klare vraag voor de leerling in het JSON-veld "volgendeStapVraag":
-   Instructie Stap ${volgendeStap.nummer}: "${volgendeStap.vraag}"`
+    ? `\n7. Als je doorgaat naar Stap ${volgendeStap.nummer} (bij goed=true OF poging 2 fout), zet kant-en-klare vraag in "volgendeStapVraag" volgens instructie: "${volgendeStap.vraag}"`
     : "";
 
   const jsonSchemaTekst = heeftVolgendeInstructie
-    ? `{"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst", "volgendeStapVraag": "kant-en-klare vraag of leeg"}`
-    : `{"goed": boolean, "offTopic": boolean, "eindantwoordAlGegeven": boolean, "reactie": "korte tekst"}`;
+    ? `{"goed":bool,"offTopic":bool,"eindantwoordAlGegeven":bool,"reactie":str,"volgendeStapVraag":str}`
+    : `{"goed":bool,"offTopic":bool,"eindantwoordAlGegeven":bool,"reactie":str}`;
 
-  const systemPrompt = `Je bent een vriendelijke taaldocent ${state.vak} (${state.jaar}). Voertaal: Nederlands.
-Beoordeel alleen het antwoord op de huidige tussenstap. Vertaal NOOIT andere woorden buiten de oefening.
-Geef altijd strikt JSON terug: ${jsonSchemaTekst}.
-
-STRIKTE NAKIJKREGELS (HEEL BELANGRIJK):
-1. NEGEER HOOFDLETTERS, KLEINE LETTERS, STREEPJES EN LEESTEKENS: "E", "e" en "-e" zijn ALLEMAAL GOED! Ook "com-" en "com" zijn allebei goed!
-2. Keur een antwoord NOOIT fout vanwege een hoofdletter, streepje of vergeten accent — en geef bij "goed": false NOOIT hetzelfde antwoord terug dat de leerling al gaf!
-3. Off-topic (kletsen/"hoe zeg je..."/ander vak — géén poging tot de stap): zet "goed": false, "offTopic": true, "eindantwoordAlGegeven": false, "reactie": "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!".
-4. Is het antwoord inhoudelijk goed? Zet "goed": true, "offTopic": false en geef 1 kort compliment in "reactie".
-5. Zet "eindantwoordAlGegeven": true als de leerling het volledige eindantwoord ("${hoofdvraag.antwoord}") al direct goed heeft genoemd.
-6. Is het écht fout: zet "goed": false, "offTopic": false, "eindantwoordAlGegeven": false, en volg voor "reactie":
-${stapInstructie}${volgendeStapRegel}
-${plan.lesmethode ? `Stijl/termen docent: ${plan.lesmethode}` : ""}`;
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel alleen de huidige tussenstap (voertaal NL, vertaal geen andere woorden).
+JSON: ${jsonSchemaTekst}.
+Regels:
+1. Negeer hoofdletters, streepjes en leestekens ("E", "e", "-e" allemaal goed; "com-" en "com" allebei goed). Nooit fout rekenen om accent/streepje.
+2. Geef bij goed=false NOOIT hetzelfde antwoord terug dat de leerling al gaf.
+3. offTopic=true ALLEEN bij kletsen/ander vak (reactie: "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!").
+4. Inhoudelijk goed -> goed=true, offTopic=false, kort compliment in reactie.
+5. Volledig eindantwoord ("${hoofdvraag.antwoord}") al gegeven -> goed=true, eindantwoordAlGegeven=true, reactie="".
+6. Fout -> goed=false, offTopic=false, eindantwoordAlGegeven=false. ${stapInstructie}${volgendeStapRegel}
+${plan.lesmethode ? `Termen docent: ${plan.lesmethode}` : ""}`;
 
   const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
-Stappenplan t/m nu: ${stappenOverzicht}
+Stappen: ${stappenOverzicht}
 Eerdere stap-antwoorden: ${eerdereAntwoorden}
-Huidige stap (${stap.nummer}): "${huidigeStapTekst}"${feedbackZonderPlaatje ? `\nAchtergrond/feedback docent: "${feedbackZonderPlaatje}"` : ""}
-Poging op deze stap: ${stapPoging}
+Huidige stap (${stap.nummer}): "${huidigeStapTekst}"${feedbackZonderPlaatje ? `\nHint docent: "${feedbackZonderPlaatje}"` : ""}
+Poging: ${stapPoging}
 Antwoord leerling: "${leerlingAntwoord}"`;
 
-  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-${stapPoging}`, systemPrompt, userMsg, "LOW");
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-${stapPoging}`, systemPrompt, userMsg, "MINIMAL");
 }
 
 // ============================================================================
@@ -1130,7 +1270,10 @@ app.post("/api/login", async (req, res) => {
       .maybeSingle();
 
     if (error) throw error;
-    if (!user) return res.json({ geldig: false });
+    if (!user) {
+      await vertraagBijVeelFouten("login", req, 10);
+      return res.json({ geldig: false });
+    }
 
     const rol = String(user.rol || "").trim().toLowerCase() === "docent" ? "Docent" : "Leerling";
     const nieuwAantal = (Number(user.aantal_logins) || 0) + 1;
@@ -1197,6 +1340,7 @@ app.post("/api/dashboard", async (req, res) => {
 
     if (docErr) throw docErr;
     if (!docent || String(docent.rol || "").trim().toLowerCase() !== "docent") {
+      await vertraagBijVeelFouten("dashboard", req, 5);
       return res.status(403).json({ ok: false, error: "Geen toegang: alleen bevoegd voor docenten." });
     }
 
@@ -1346,10 +1490,19 @@ app.post("/api/start-woordjes", async (req, res) => {
       return res.json({ ok: false, error: "Geen actieve woordjes gevonden." });
     }
 
-    // Altijd alle woordjes van de gekozen hoofdstuk(ken) oefenen
-    const gekozen = shuffleArray(alleWoorden);
+    const hstAantallen = {};
+    alleWoorden.forEach((w) => {
+      const k = String(w.hoofdstuk || "").toLowerCase();
+      hstAantallen[k] = (hstAantallen[k] || 0) + 1;
+    });
+    const magAantalKiezen = Object.entries(hstAantallen).some(([naam, aantal]) =>
+      /(nummer|getal|cijfer|telwoord|tellen|n[uú]mero|number|zahl|nombre)/.test(naam) || aantal > 25
+    );
 
-    // Latijn & Grieks altijd alleen Doeltaal -> Nederlands; overig alleen NL-DOEL of DOEL-NL
+    const geschud = shuffleArray(alleWoorden);
+    const maxAantal = magAantalKiezen ? Number(data.aantalWoorden) || 0 : 0;
+    const gekozen = maxAantal > 0 ? geschud.slice(0, maxAantal) : geschud;
+
     const vakLow = String(data.vak || "").trim().toLowerCase();
     const alleenDoelNl = vakLow.includes("latijn") || vakLow.includes("grieks");
     const gekozenRichting = alleenDoelNl
@@ -1624,6 +1777,8 @@ app.post("/api/chat", async (req, res) => {
     if (state.mode === "woordjes") {
       const verwachtAntwoord =
         huidigItem.vraagRichting === "NL-DOEL" ? huidigItem.doeltaal : huidigItem.nederlands;
+      const vraagWoord =
+        huidigItem.vraagRichting === "NL-DOEL" ? huidigItem.nederlands : huidigItem.doeltaal;
 
       if (state.poging === 2 && state.meerkeuzeJuisteLetter) {
         const letterMatch = userMsg.toUpperCase().match(/^(?:OPTIE\s*)?([ABCD])[).:\s]*$/);
@@ -1636,7 +1791,7 @@ app.post("/api/chat", async (req, res) => {
             if (!state.inHerhaalronde) {
               state.stappenFout["Na meerkeuze goed"] = (state.stappenFout["Na meerkeuze goed"] || 0) + 1;
             }
-            const vervolg = await gaNaarVolgendItemOfEinde(state, "Goed zo!", data.duurSeconden);
+            const vervolg = await gaNaarVolgendItemOfEinde(state, kiesReactie(REACTIES_GOED), data.duurSeconden);
             saveSession(state);
             return res.json({
               ok: true,
@@ -1681,7 +1836,7 @@ app.post("/api/chat", async (req, res) => {
 
         const reactie =
           check.status === "EXACT"
-            ? "Goed zo!"
+            ? kiesReactie(REACTIES_GOED)
             : `Goed gerekend! Let even op de spelling: **${check.goedAntwoord}**.`;
 
         const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
@@ -1739,33 +1894,76 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-      if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+      // Check eerst blijvende Supabase/RAM synoniemen-cache (0 tokens!)
+      const cacheKey = buildSynoniemCacheKey(
+        school,
+        state.vak,
+        state.jaar,
+        huidigItem.vraagRichting,
+        vraagWoord,
+        verwachtAntwoord,
+        userMsg
+      );
+      const cached = heeftServerAfleiders ? await getCachedJudgment(school, cacheKey) : null;
 
-      const aiRes = await vraagAiWoordjesSynoniem(state, huidigItem, userMsg);
-      if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+      let isGoed = false;
+      let isOffTopic = false;
+      let aiBackupReactie = "";
+      let aiBackupLetter = "";
+      let tokenDebug = null;
 
-      if (aiRes.data.offTopic) {
+      if (cached !== null) {
+        isGoed = cached.goed;
+        tokenDebug = logLokaalGeenTokens("Woordjes-synoniem-db-cache", isGoed ? "CACHE_GOED" : "CACHE_FOUT");
+      } else {
+        const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+        if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+        const aiRes = await vraagAiWoordjesSynoniem(state, huidigItem, userMsg);
+        if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+        tokenDebug = aiRes.debug;
+        isOffTopic = Boolean(aiRes.data.offTopic ?? aiRes.data.o);
+        isGoed = Boolean(aiRes.data.goed ?? aiRes.data.g);
+        aiBackupReactie = String(aiRes.data.reactie || "");
+        aiBackupLetter = String(aiRes.data.juisteLetter || "");
+
+        if (!isOffTopic && heeftServerAfleiders) {
+          await slaSynoniemOp(school, {
+            cacheKey,
+            onderdeel: "woordjes",
+            vak: state.vak,
+            jaar: state.jaar,
+            richting: huidigItem.vraagRichting,
+            vraag: vraagWoord,
+            verwachtAntwoord,
+            leerlingAntwoord: userMsg,
+            goed: isGoed
+          });
+        }
+      }
+
+      if (isOffTopic) {
         saveSession(state);
-        const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n${formatWoordVraag(state)}`;
+        const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n${formatWoordVraag(state)}`;
         return res.json({
           ok: true,
           sessionId: state.sessionId,
           reply,
           history: buildHistoryForClient(state, reply),
           rondeAfgerond: false,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
         });
       }
 
-      if (aiRes.data.goed) {
+      if (isGoed) {
         if (!state.inHerhaalronde && state.poging === 1) {
           state.eersteKeerGoed += 1;
         } else if (!state.inHerhaalronde && state.poging === 2) {
           state.stappenFout["Na meerkeuze goed"] = (state.stappenFout["Na meerkeuze goed"] || 0) + 1;
         }
 
-        const vervolg = await gaNaarVolgendItemOfEinde(state, aiRes.data.reactie || "Goed zo!", data.duurSeconden);
+        const vervolg = await gaNaarVolgendItemOfEinde(state, kiesReactie(REACTIES_GOED), data.duurSeconden);
         saveSession(state);
         return res.json({
           ok: true,
@@ -1773,7 +1971,7 @@ app.post("/api/chat", async (req, res) => {
           reply: vervolg.reply,
           history: buildHistoryForClient(state, vervolg.reply),
           rondeAfgerond: vervolg.rondeAfgerond,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
         });
       }
 
@@ -1781,13 +1979,13 @@ app.post("/api/chat", async (req, res) => {
         registreerFoutInRonde1(state, huidigItem, userMsg);
         state.poging = 2;
 
-        let reactieTekst = aiRes.data.reactie || "Dat klopt nog niet. Probeer een van deze opties:";
+        let reactieTekst = aiBackupReactie || kiesReactie(REACTIES_FOUT_MC);
         if (heeftServerAfleiders) {
           const mc = maakMeerkeuzeVanItem(verwachtAntwoord, huidigItem.afleiders);
           state.meerkeuzeJuisteLetter = mc.juisteLetter;
-          reactieTekst = `${reactieTekst}\n\n${mc.tekst}`;
+          reactieTekst = `${kiesReactie(REACTIES_FOUT_MC)}\n\n${mc.tekst}`;
         } else {
-          state.meerkeuzeJuisteLetter = String(aiRes.data.juisteLetter || "").trim().toUpperCase().replace(/[^ABCD]/g, "");
+          state.meerkeuzeJuisteLetter = aiBackupLetter.trim().toUpperCase().replace(/[^ABCD]/g, "");
         }
 
         await updateLogboekSessie(state, data.duurSeconden, false);
@@ -1800,7 +1998,7 @@ app.post("/api/chat", async (req, res) => {
           reply,
           history: buildHistoryForClient(state, reply),
           rondeAfgerond: false,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
         });
       }
 
@@ -1819,7 +2017,7 @@ app.post("/api/chat", async (req, res) => {
         reply: vervolg.reply,
         history: buildHistoryForClient(state, vervolg.reply),
         rondeAfgerond: vervolg.rondeAfgerond,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
       });
     }
 
@@ -1835,15 +2033,11 @@ app.post("/api/chat", async (req, res) => {
         vraagTekst: huidigItem.vraag
       });
 
-      if (check.status === "EXACT" || check.status === "BIJNA") {
-        const tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", check.status);
+      const tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", check.status);
 
+      if (check.status === "EXACT") {
         if (!state.inHerhaalronde) state.eersteKeerGoed += 1;
-        const reactie =
-          check.status === "EXACT"
-            ? "Goed zo!"
-            : `Goed gerekend! Let even op het accent/de spelling: **${check.goedAntwoord}**.`;
-        const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
+        const vervolg = await gaNaarVolgendItemOfEinde(state, kiesReactie(REACTIES_GOED), data.duurSeconden);
         saveSession(state);
         return res.json({
           ok: true,
@@ -1855,51 +2049,10 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      let foutOpmerking =
+      const foutOpmerking =
         check.status === "FOUT_DIRECT"
           ? "Geen probleem, we pakken hem stap voor stap aan!"
-          : "Dat klopt nog niet helemaal, we doen hem samen stap voor stap!";
-      let tokenDebug = null;
-
-      if (check.status === "AI_NODIG") {
-        const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-        if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
-
-        const aiCheck = await vraagAiGrammaticaHoofdvraag(state, huidigItem, userMsg);
-        if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
-        tokenDebug = aiCheck.debug;
-
-        if (aiCheck.data.offTopic) {
-          saveSession(state);
-          const reply = `${aiCheck.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n${formatGrammaticaVraag(state)}`;
-          return res.json({
-            ok: true,
-            sessionId: state.sessionId,
-            reply,
-            history: buildHistoryForClient(state, reply),
-            rondeAfgerond: false,
-            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-          });
-        }
-
-        if (aiCheck.data.goed) {
-          if (!state.inHerhaalronde) state.eersteKeerGoed += 1;
-          const vervolg = await gaNaarVolgendItemOfEinde(state, aiCheck.data.reactie || "Goed zo!", data.duurSeconden);
-          saveSession(state);
-          return res.json({
-            ok: true,
-            sessionId: state.sessionId,
-            reply: vervolg.reply,
-            history: buildHistoryForClient(state, vervolg.reply),
-            rondeAfgerond: vervolg.rondeAfgerond,
-            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-          });
-        }
-
-        if (aiCheck.data.reactie) foutOpmerking = aiCheck.data.reactie;
-      } else {
-        tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", check.status);
-      }
+          : kiesReactie(REACTIES_FOUT_GRAM);
 
       registreerFoutInRonde1(state, huidigItem, userMsg);
       state.huidigeStap = 1;
@@ -1931,8 +2084,8 @@ app.post("/api/chat", async (req, res) => {
         const tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
         const reactie =
           check.status === "EXACT"
-            ? "Helemaal goed!"
-            : `Goed gerekend! Let even op de spelling: **${check.goedAntwoord}**.`;
+            ? kiesReactie(REACTIES_GOED)
+            : `Goed gerekend! Let even op het accent: **${check.goedAntwoord}**.`;
         const vervolg = await gaNaarVolgendItemOfEinde(state, reactie, data.duurSeconden);
         saveSession(state);
         return res.json({
@@ -1949,16 +2102,63 @@ app.post("/api/chat", async (req, res) => {
       let tokenDebug = null;
 
       if (check.status === "AI_NODIG") {
-        const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-        if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+        const cacheKey = buildSynoniemCacheKey(
+          school,
+          state.vak,
+          state.jaar,
+          "GRAM",
+          huidigItem.vraag,
+          huidigItem.antwoord,
+          userMsg
+        );
+        const cached = await getCachedJudgment(school, cacheKey);
+        let isGoed = false;
+        let isOffTopic = false;
+        let aiUitleg = "";
 
-        const aiCheck = await vraagAiGrammaticaHoofdvraag(state, huidigItem, userMsg);
-        if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
-        tokenDebug = aiCheck.debug;
+        if (cached !== null) {
+          isGoed = cached.goed;
+          if (!isGoed) {
+            const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+            if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
-        if (aiCheck.data.offTopic) {
+            const uitlegRes = await vraagAiGrammaticaEindantwoordEnUitleg(state, huidigItem, userMsg, true);
+            if (uitlegRes.ok) {
+              tokenDebug = uitlegRes.debug;
+              aiUitleg = String(uitlegRes.data.uitleg || "").trim();
+            }
+          } else {
+            tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord-db-cache", "CACHE_GOED");
+          }
+        } else {
+          const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+          if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+          const aiCheck = await vraagAiGrammaticaEindantwoordEnUitleg(state, huidigItem, userMsg, false);
+          if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
+          tokenDebug = aiCheck.debug;
+          isOffTopic = Boolean(aiCheck.data.offTopic ?? aiCheck.data.o);
+          isGoed = Boolean(aiCheck.data.goed ?? aiCheck.data.g);
+          aiUitleg = String(aiCheck.data.uitleg || "").trim();
+
+          if (!isOffTopic) {
+            await slaSynoniemOp(school, {
+              cacheKey,
+              onderdeel: "grammatica",
+              vak: state.vak,
+              jaar: state.jaar,
+              richting: "GRAM",
+              vraag: huidigItem.vraag,
+              verwachtAntwoord: huidigItem.antwoord,
+              leerlingAntwoord: userMsg,
+              goed: isGoed
+            });
+          }
+        }
+
+        if (isOffTopic) {
           saveSession(state);
-          const reply = `${aiCheck.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+          const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
           return res.json({
             ok: true,
             sessionId: state.sessionId,
@@ -1968,8 +2168,10 @@ app.post("/api/chat", async (req, res) => {
             ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
           });
         }
-        if (aiCheck.data.goed) {
-          eindReactie = aiCheck.data.reactie || "Helemaal goed!";
+        if (isGoed) {
+          eindReactie = kiesReactie(REACTIES_GOED);
+        } else if (aiUitleg) {
+          eindReactie = aiUitleg;
         }
       } else {
         tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
@@ -1993,6 +2195,126 @@ app.post("/api/chat", async (req, res) => {
     const volgendeStapObj = state.huidigeStap < plan.stappen.length ? plan.stappen[state.huidigeStap] : null;
     const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
 
+    // 1. Check eerst of het antwoord al het goede eindantwoord op de hele vraag is (0 tokens!)
+    const stapEindCheck = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
+      isGrammatica: true,
+      vraagTekst: huidigItem.vraag
+    });
+
+    if (stapEindCheck.status === "EXACT") {
+      const tokenDebug = logLokaalGeenTokens("Grammatica-stap-eindantwoord", stapEindCheck.status);
+      const kwartjeReactie =
+        state.huidigeStap < plan.stappen.length
+          ? `${kiesReactie(REACTIES_KWARTJE)} **${huidigItem.antwoord}** is inderdaad het volledige goede antwoord.`
+          : kiesReactie(REACTIES_GOED);
+      const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
+      saveSession(state);
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply: vervolg.reply,
+        history: buildHistoryForClient(state, vervolg.reply),
+        rondeAfgerond: vervolg.rondeAfgerond,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      });
+    }
+
+    const feedbackTekst = String(huidigeStapObj.feedback || "").trim();
+    const heeftDocentFeedback = Boolean(feedbackTekst);
+
+    // 2. Bij "?" / "weet ik niet" op poging 1 meteen eigen hint tonen (0 tokens!)
+    if (stapEindCheck.status === "FOUT_DIRECT" && state.stapPoging === 1 && heeftDocentFeedback) {
+      const tokenDebug = logLokaalGeenTokens("Grammatica-stap-direct-fout", stapEindCheck.status);
+      if (!state.inHerhaalronde) {
+        state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
+      }
+      state.stapPoging = 2;
+      await updateLogboekSessie(state, data.duurSeconden, false);
+      saveSession(state);
+
+      const reply = `Geen probleem! Hier is een hint:\n\n${feedbackTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply,
+        history: buildHistoryForClient(state, reply),
+        rondeAfgerond: false,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      });
+    }
+
+    // 3. Check blijvende stap-cache in RAM / Supabase (0 tokens!)
+    const stapCacheRichting = `STAP_${state.huidigeStap}`;
+    const stapCacheVraag = `${huidigItem.vraag} :: ${huidigeStapTekst}`;
+    const stapCacheKey = buildSynoniemCacheKey(
+      school,
+      state.vak,
+      state.jaar,
+      stapCacheRichting,
+      stapCacheVraag,
+      huidigItem.antwoord,
+      userMsg
+    );
+    const cachedStap = stapEindCheck.status !== "FOUT_DIRECT" ? await getCachedJudgment(school, stapCacheKey) : null;
+
+    if (cachedStap !== null) {
+      if (cachedStap.goed && (!volgendeStapObj || !isDynamicStep(volgendeStapObj.vraag))) {
+        const tokenDebug = logLokaalGeenTokens(`Grammatica-stap-${state.huidigeStap}-db-cache`, "CACHE_GOED");
+        state.stapAntwoorden.push(`Stap ${state.huidigeStap}: ${userMsg}`);
+
+        if (volgendeStapObj) {
+          state.huidigeStap += 1;
+          state.stapPoging = 1;
+          state.huidigeStapTekst = cleanFallbackStepText(volgendeStapObj.vraag, userMsg);
+          saveSession(state);
+
+          const reply = `${kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+          return res.json({
+            ok: true,
+            sessionId: state.sessionId,
+            reply,
+            history: buildHistoryForClient(state, reply),
+            rondeAfgerond: false,
+            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+          });
+        }
+
+        state.huidigeStap = 99;
+        state.huidigeStapTekst = "";
+        saveSession(state);
+        const reply = `${kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+
+      if (!cachedStap.goed && state.stapPoging === 1 && heeftDocentFeedback) {
+        const tokenDebug = logLokaalGeenTokens(`Grammatica-stap-${state.huidigeStap}-db-cache`, "CACHE_FOUT");
+        if (!state.inHerhaalronde) {
+          state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
+        }
+        state.stapPoging = 2;
+        await updateLogboekSessie(state, data.duurSeconden, false);
+        saveSession(state);
+
+        const reply = `${kiesReactie(REACTIES_FOUT_STAP)}\n\n${feedbackTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
+    }
+
+    // 4. Alleen als het antwoord nog nieuw is (of poging 2 uitleg / dynamische vervolgvraag nodig heeft) -> AI
     const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
     if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
@@ -2006,6 +2328,20 @@ app.post("/api/chat", async (req, res) => {
       volgendeStapObj
     );
     if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+    if (!aiRes.data.offTopic && !aiRes.data.eindantwoordAlGegeven && stapEindCheck.status !== "FOUT_DIRECT" && cachedStap === null) {
+      await slaSynoniemOp(school, {
+        cacheKey: stapCacheKey,
+        onderdeel: "grammatica",
+        vak: state.vak,
+        jaar: state.jaar,
+        richting: stapCacheRichting,
+        vraag: stapCacheVraag,
+        verwachtAntwoord: huidigItem.antwoord,
+        leerlingAntwoord: userMsg,
+        goed: Boolean(aiRes.data.goed)
+      });
+    }
 
     if (aiRes.data.offTopic) {
       saveSession(state);
@@ -2027,12 +2363,17 @@ app.post("/api/chat", async (req, res) => {
         isGrammatica: true,
         vraagTekst: huidigItem.vraag
       });
-      const alVolledig =
-        state.huidigeStap >= plan.stappen.length &&
-        (aiRes.data.eindantwoordAlGegeven || eindCheck.status === "EXACT" || eindCheck.status === "BIJNA");
+      const isAlEindantwoord =
+        Boolean(aiRes.data.eindantwoordAlGegeven) ||
+        (state.huidigeStap >= plan.stappen.length &&
+          (eindCheck.status === "EXACT" || eindCheck.status === "BIJNA"));
 
-      if (alVolledig) {
-        const vervolg = await gaNaarVolgendItemOfEinde(state, aiRes.data.reactie || "Goed zo!", data.duurSeconden);
+      if (isAlEindantwoord) {
+        const kwartjeReactie =
+          state.huidigeStap < plan.stappen.length
+            ? `${kiesReactie(REACTIES_KWARTJE)} **${huidigItem.antwoord}** is inderdaad het volledige goede antwoord.`
+            : aiRes.data.reactie || kiesReactie(REACTIES_GOED);
+        const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
         saveSession(state);
         return res.json({
           ok: true,
@@ -2052,7 +2393,7 @@ app.post("/api/chat", async (req, res) => {
           aiVolgende || cleanFallbackStepText(volgendeStapObj.vraag, userMsg);
         saveSession(state);
 
-        const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+        const reply = `${aiRes.data.reactie || kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
         return res.json({
           ok: true,
           sessionId: state.sessionId,
@@ -2066,7 +2407,7 @@ app.post("/api/chat", async (req, res) => {
       state.huidigeStap = 99;
       state.huidigeStapTekst = "";
       saveSession(state);
-      const reply = `${aiRes.data.reactie || "Goed zo!"}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+      const reply = `${aiRes.data.reactie || kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
