@@ -660,13 +660,14 @@ async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
   const stappenTekst = formatStappenFout(state.stappenFout) || (afgerond ? "Geen fouten" : "");
   const vragenTekst = formatVragenFout(state.fouteItems, state.mode) || (afgerond ? "Geen" : "");
   const duurTekst = formatDuur(state.startTijd, fallbackSeconden);
+  const richtingTag = state.mode === "woordjes" && state.richting ? ` (${state.richting})` : "";
   const actieTekst = afgerond
     ? state.mode === "grammatica"
       ? "Grammatica afgerond"
-      : "Woordjes afgerond"
+      : `Woordjes afgerond${richtingTag}`
     : state.mode === "grammatica"
     ? "Grammatica bezig"
-    : "Woordjes bezig";
+    : `Woordjes bezig${richtingTag}`;
 
   const payload = {
     actie: actieTekst,
@@ -1410,6 +1411,13 @@ app.post("/api/dashboard", async (req, res) => {
       const tsMs = new Date(r.created_at).getTime();
       if (isBezig && tsMs < liveGrensMs) return;
 
+      const isWoordjes = actieLow.includes("woordjes");
+      let richting = "";
+      if (isWoordjes) {
+        if (actieLow.includes("doel-nl")) richting = "DOEL-NL";
+        else if (actieLow.includes("nl-doel")) richting = "NL-DOEL";
+      }
+
       const item = {
         id: r.id,
         status: isBezig ? "bezig" : "afgerond",
@@ -1417,7 +1425,8 @@ app.post("/api/dashboard", async (req, res) => {
         timestampMs: tsMs,
         code: r.code,
         naam: r.naam,
-        onderdeel: actieLow.includes("woordjes") ? "Woordjes" : "Grammatica",
+        onderdeel: isWoordjes ? "Woordjes" : "Grammatica",
+        richting,
         vak: r.vak || "-",
         jaar: r.leerjaar || "-",
         periode: r.periode || "-",
@@ -1527,7 +1536,7 @@ app.post("/api/start-woordjes", async (req, res) => {
       school,
       code: data.code,
       naam: data.naam,
-      actie: "Woordjes bezig",
+      actie: `Woordjes bezig (${gekozenRichting})`,
       vak: data.vak,
       jaar: data.jaar,
       periode: data.periode,
