@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -22,7 +21,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
     .container { width: 100%; max-width: 740px; background: var(--card-bg); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; transition: max-width 0.25s ease; }
-    .container.wide { max-width: 1100px; }
+    .container.wide { max-width: 1120px; }
     .header { background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); color: white; padding: 20px 26px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
     .header h1 { font-size: 1.35rem; font-weight: 700; }
     .header p { font-size: 0.88rem; opacity: 0.92; margin-top: 3px; }
@@ -111,8 +110,8 @@
     .pill-btn:hover { border-color: #5eead4; background: #f8fffe; }
     .pill-btn.active { background: var(--primary); border-color: var(--primary); color: white; }
     .filter-hint { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-    @media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+    @media (max-width: 640px) { .kpi-grid { grid-template-columns: 1fr; } }
     .kpi-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
     .kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
     .kpi-value { font-size: 1.35rem; font-weight: 800; color: var(--text); }
@@ -121,14 +120,35 @@
     @media (max-width: 700px) { .analysis-grid { grid-template-columns: 1fr; } }
     .panel-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     .panel-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .bar-item { margin-bottom: 12px; }
+    .bar-item { position: relative; margin-bottom: 12px; cursor: help; padding: 2px 0; }
     .bar-item:last-child { margin-bottom: 0; }
     .bar-label-row { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; gap: 8px; }
     .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, #0f766e, #14b8a6); border-radius: 999px; }
-    .attention-item { padding: 8px 10px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); font-size: 0.84rem; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .step-tooltip {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 0;
+      z-index: 30;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      min-width: 190px;
+      max-width: 310px;
+      box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22);
+      pointer-events: none;
+    }
+    .bar-item:hover .step-tooltip { display: block; }
+    .step-tooltip-title { font-weight: 700; color: #5eead4; margin-bottom: 4px; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .attention-group-label { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 10px 0 6px; }
+    .attention-group-label:first-child { margin-top: 0; }
+    .attention-item { padding: 8px 10px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); font-size: 0.84rem; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .attention-item:last-child { margin-bottom: 0; }
-    .attention-missing-box { padding: 9px 11px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 0.84rem; margin-top: 8px; line-height: 1.5; }
+    .attention-missing-box { padding: 9px 11px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 0.84rem; margin-top: 10px; line-height: 1.55; }
     .table-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
     .search-input { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.88rem; outline: none; min-width: 210px; }
     .search-input:focus { border-color: var(--primary); }
@@ -152,7 +172,10 @@
     .badge-neutral { background: #f1f5f9; color: #475569; }
     .session-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; font-size: 0.87rem; }
     .session-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-    .session-detail-line { color: var(--text); margin-top: 4px; line-height: 1.45; }
+    .session-detail-line { color: var(--text); margin-top: 6px; line-height: 1.5; }
+    .mistake-list { margin: 4px 0 2px 20px; padding: 0; list-style: disc; }
+    .mistake-list li { margin-bottom: 3px; }
+    .mistake-list li:last-child { margin-bottom: 0; }
     .empty-note { color: var(--text-muted); font-size: 0.88rem; padding: 12px 0; text-align: center; }
   </style>
 </head>
@@ -312,6 +335,10 @@
             <div class="filter-label">2. Kies onderdeel</div>
             <div id="dashOnderdeelPills" class="pill-group"></div>
           </div>
+          <div id="dashRichtingRow" class="filter-row hidden">
+            <div class="filter-label">2b. Kies overhoorrichting</div>
+            <div id="dashRichtingPills" class="pill-group"></div>
+          </div>
           <div id="dashPeriodeRow" class="filter-row hidden">
             <div id="dashPeriodeLabel" class="filter-label">3. Kies periode</div>
             <div id="dashPeriodePills" class="pill-group"></div>
@@ -319,6 +346,15 @@
           <div id="dashOnderwerpRow" class="filter-row hidden">
             <div id="dashOnderwerpLabel" class="filter-label">4. Zoom in op onderwerp</div>
             <div id="dashOnderwerpPills" class="pill-group"></div>
+          </div>
+          <div class="filter-row">
+            <div class="filter-label">5. Tijdsperiode</div>
+            <div id="dashTijdPills" class="pill-group">
+              <button class="pill-btn active" data-tijd="all" type="button">Alles</button>
+              <button class="pill-btn" data-tijd="24h" type="button">Laatste 24 uur</button>
+              <button class="pill-btn" data-tijd="7d" type="button">Laatste 7 dagen</button>
+              <button class="pill-btn" data-tijd="14d" type="button">Laatste 14 dagen</button>
+            </div>
           </div>
         </div>
 
@@ -338,11 +374,6 @@
               <div class="kpi-label">Gemiddelde tijd</div>
               <div id="kpiTime" class="kpi-value">-</div>
               <div class="kpi-sub">per afgeronde ronde</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Klas-groei (1e &rarr; laatste)</div>
-              <div id="kpiGrowth" class="kpi-value">-</div>
-              <div id="kpiGrowthSub" class="kpi-sub"></div>
             </div>
           </div>
 
@@ -367,7 +398,7 @@
               <div id="dashTableFilterPills" class="pill-group">
                 <button class="pill-btn active" data-filter="all" type="button">Iedereen</button>
                 <button class="pill-btn" data-filter="missing" type="button">Nog niet gemaakt</button>
-                <button class="pill-btn" data-filter="attention" type="button">Opvallend (&lt;6 of vaak weggeklikt)</button>
+                <button class="pill-btn" data-filter="attention" type="button">Opvallend (&le;6 of vaak weggeklikt)</button>
               </div>
               <input id="dashSearchInput" class="search-input" type="text" placeholder="Zoek leerling op naam..." />
             </div>
@@ -378,9 +409,9 @@
                   <tr>
                     <th>Leerling</th>
                     <th>Status &amp; activiteit</th>
+                    <th>Laatst afgerond</th>
                     <th>Pogingen</th>
                     <th>Score (1e &rarr; Laatste)</th>
-                    <th>Groei</th>
                     <th>Gem. tijd</th>
                     <th>Weggeklikt</th>
                     <th id="dashLastColHeader">Vastgelopen bij</th>
@@ -403,29 +434,6 @@
           <button id="backToDashBtn" class="btn-secondary" type="button">&larr; Terug naar klasoverzicht</button>
         </div>
 
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-label">Afgeronde rondes</div>
-            <div id="detailTotalRuns" class="kpi-value">-</div>
-            <div id="detailLogins" class="kpi-sub"></div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Gemiddelde score</div>
-            <div id="detailAvgScore" class="kpi-value">-</div>
-            <div id="detailAvgScoreSub" class="kpi-sub">over alle onderwerpen</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Totale oefentijd</div>
-            <div id="detailTotalTime" class="kpi-value">-</div>
-            <div id="detailTotalTimeSub" class="kpi-sub">afgeronde rondes</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Keer weggeklikt</div>
-            <div id="detailTotalLeaves" class="kpi-value">-</div>
-            <div id="detailTotalLeavesSub" class="kpi-sub">totaal over alle rondes</div>
-          </div>
-        </div>
-
         <div class="panel-card" style="margin-bottom: 18px;">
           <div class="panel-title">Overzicht per onderwerp (rapportkaart)</div>
           <div class="table-wrap">
@@ -436,7 +444,6 @@
                   <th>Onderwerp / Hoofdstuk</th>
                   <th>Pogingen</th>
                   <th>1e &rarr; Laatste score</th>
-                  <th>Groei</th>
                   <th>Gem. tijd</th>
                   <th>Meest lastig</th>
                 </tr>
@@ -510,8 +517,10 @@
       dashVak: null,
       dashKlas: null,
       dashOnderdeel: null,
+      dashRichting: "DOEL-NL",
       dashPeriode: null,
       dashOnderwerp: null,
+      dashTijdFilter: "all",
       dashPeriodTopicSet: new Set(),
       dashTableFilter: "all",
       dashSearch: "",
@@ -588,12 +597,15 @@
     const dashKlasPills = document.getElementById("dashKlasPills");
     const dashOnderdeelRow = document.getElementById("dashOnderdeelRow");
     const dashOnderdeelPills = document.getElementById("dashOnderdeelPills");
+    const dashRichtingRow = document.getElementById("dashRichtingRow");
+    const dashRichtingPills = document.getElementById("dashRichtingPills");
     const dashPeriodeRow = document.getElementById("dashPeriodeRow");
     const dashPeriodeLabel = document.getElementById("dashPeriodeLabel");
     const dashPeriodePills = document.getElementById("dashPeriodePills");
     const dashOnderwerpRow = document.getElementById("dashOnderwerpRow");
     const dashOnderwerpLabel = document.getElementById("dashOnderwerpLabel");
     const dashOnderwerpPills = document.getElementById("dashOnderwerpPills");
+    const dashTijdPills = document.getElementById("dashTijdPills");
     const dashSummarySection = document.getElementById("dashSummarySection");
 
     const kpiMade = document.getElementById("kpiMade");
@@ -601,8 +613,6 @@
     const kpiScore = document.getElementById("kpiScore");
     const kpiScoreSub = document.getElementById("kpiScoreSub");
     const kpiTime = document.getElementById("kpiTime");
-    const kpiGrowth = document.getElementById("kpiGrowth");
-    const kpiGrowthSub = document.getElementById("kpiGrowthSub");
     const dashLeftPanelTitle = document.getElementById("dashLeftPanelTitle");
     const dashLeftPanelBody = document.getElementById("dashLeftPanelBody");
     const dashAttentionList = document.getElementById("dashAttentionList");
@@ -614,11 +624,6 @@
     const backToDashBtn = document.getElementById("backToDashBtn");
     const detailStudentName = document.getElementById("detailStudentName");
     const detailStudentMeta = document.getElementById("detailStudentMeta");
-    const detailTotalRuns = document.getElementById("detailTotalRuns");
-    const detailLogins = document.getElementById("detailLogins");
-    const detailAvgScore = document.getElementById("detailAvgScore");
-    const detailTotalTime = document.getElementById("detailTotalTime");
-    const detailTotalLeaves = document.getElementById("detailTotalLeaves");
     const detailTopicsBody = document.getElementById("detailTopicsBody");
     const detailSessionsList = document.getElementById("detailSessionsList");
 
@@ -1373,6 +1378,27 @@
       return m ? m[0] : null;
     }
 
+    function formatRichtingLabel(richting, vakNaam) {
+      const doel = vakNaam && vakNaam !== "ALLE" ? vakNaam : "Doeltaal";
+      if (richting === "DOEL-NL") return `${doel} → Nederlands`;
+      if (richting === "NL-DOEL") return `Nederlands → ${doel}`;
+      return "Alle richtingen";
+    }
+
+    function formatShortDatum(datumStr) {
+      const raw = String(datumStr || "").trim();
+      if (!raw) return "—";
+      return raw.replace(/:\d{2}$/, "");
+    }
+
+    function getTimeFilterCutoffMs(filterKey) {
+      const now = Date.now();
+      if (filterKey === "24h") return now - 24 * 3600 * 1000;
+      if (filterKey === "7d") return now - 7 * 24 * 3600 * 1000;
+      if (filterKey === "14d") return now - 14 * 24 * 3600 * 1000;
+      return 0;
+    }
+
     function showDashboard() {
       state.currentDetailCode = null;
       hideAllViews();
@@ -1385,6 +1411,15 @@
     }
 
     refreshDashBtn.addEventListener("click", () => fetchDashboardData(false));
+
+    dashTijdPills.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-tijd]");
+      if (!btn) return;
+      state.dashTijdFilter = btn.dataset.tijd;
+      dashTijdPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderDashboardSummary(extractYearNum(state.dashKlas));
+    });
 
     async function fetchDashboardData(silent = false) {
       if (state.isDashFetching) return;
@@ -1471,6 +1506,7 @@
         state.dashKlas = null;
         dashKlasPills.innerHTML = `<span class="filter-hint">Nog geen leerlingen gevonden.</span>`;
         dashOnderdeelRow.classList.add("hidden");
+        dashRichtingRow.classList.add("hidden");
         dashPeriodeRow.classList.add("hidden");
         dashOnderwerpRow.classList.add("hidden");
         dashSummarySection.classList.add("hidden");
@@ -1514,6 +1550,42 @@
         });
         dashOnderdeelPills.appendChild(btn);
       });
+
+      if (state.dashOnderdeel === "Woordjes") {
+        dashRichtingRow.classList.remove("hidden");
+        const heeftOudeZonderRichting = state.dashData.sessions.some(
+          (s) => s.onderdeel === "Woordjes" && !s.richting
+        );
+        const richtingOpties = [
+          { key: "DOEL-NL", label: formatRichtingLabel("DOEL-NL", state.dashVak) },
+          { key: "NL-DOEL", label: formatRichtingLabel("NL-DOEL", state.dashVak) }
+        ];
+        if (heeftOudeZonderRichting) {
+          richtingOpties.push({ key: "ALL", label: "Alle (incl. eerder)" });
+        }
+
+        const geldigeKeys = richtingOpties.map((r) => r.key);
+        if (!state.dashRichting || !geldigeKeys.includes(state.dashRichting)) {
+          state.dashRichting = "DOEL-NL";
+        }
+
+        dashRichtingPills.innerHTML = "";
+        richtingOpties.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pill-btn ${state.dashRichting === opt.key ? "active" : ""}`;
+          btn.textContent = opt.label;
+          btn.addEventListener("click", () => {
+            state.dashRichting = opt.key;
+            dashRichtingPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            renderDashboardSummary(extractYearNum(state.dashKlas));
+          });
+          dashRichtingPills.appendChild(btn);
+        });
+      } else {
+        dashRichtingRow.classList.add("hidden");
+      }
 
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
@@ -1631,8 +1703,16 @@
       if (!state.dashPeriode || !state.dashOnderwerp) return false;
       if (!studentCodesInClass.has(ses.code)) return false;
       if (ses.onderdeel !== state.dashOnderdeel) return false;
+      if (state.dashOnderdeel === "Woordjes" && state.dashRichting !== "ALL") {
+        if (ses.richting !== state.dashRichting) return false;
+      }
       if (state.dashVak !== "ALLE" && ses.vak.toLowerCase() !== state.dashVak.toLowerCase()) return false;
       if (targetYearNum && extractYearNum(ses.jaar) !== targetYearNum) return false;
+
+      if (state.dashTijdFilter !== "all" && ses.status !== "bezig") {
+        const cutoffMs = getTimeFilterCutoffMs(state.dashTijdFilter);
+        if (ses.timestampMs < cutoffMs) return false;
+      }
 
       const topics = splitTopics(ses.onderwerpen).map((t) => t.toLowerCase());
       return topics.includes(state.dashOnderwerp.toLowerCase());
@@ -1683,27 +1763,6 @@
       const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
       kpiTime.textContent = allDurations.length > 0 ? formatDuration(Math.round(allDurations.reduce((a, b) => a + b, 0) / allDurations.length)) : "-";
 
-      const growthPairs = [];
-      classStudents.forEach((st) => {
-        const list = sessionsByStudent[st.code] || [];
-        if (list.length >= 2) {
-          const firstSc = parseScore(list[0].score);
-          const lastSc = parseScore(list[list.length - 1].score);
-          if (firstSc && lastSc) growthPairs.push({ first: firstSc.pct / 10, last: lastSc.pct / 10 });
-        }
-      });
-
-      if (growthPairs.length > 0) {
-        const avgFirst = growthPairs.reduce((s, p) => s + p.first, 0) / growthPairs.length;
-        const avgLast = growthPairs.reduce((s, p) => s + p.last, 0) / growthPairs.length;
-        const diff = avgLast - avgFirst;
-        kpiGrowth.textContent = `${diff > 0 ? "+" : ""}${diff.toFixed(1).replace(".", ",")}`;
-        kpiGrowthSub.textContent = `${avgFirst.toFixed(1).replace(".", ",")} → ${avgLast.toFixed(1).replace(".", ",")} (${growthPairs.length} ll. met 2+ rondes)`;
-      } else {
-        kpiGrowth.textContent = "-";
-        kpiGrowthSub.textContent = "Nodig: leerlingen met 2+ pogingen";
-      }
-
       if (state.dashOnderdeel === "Woordjes") {
         dashLeftPanelTitle.textContent = "Top-5 struikelwoorden van de klas";
         dashLastColHeader.textContent = "Foute woordjes (laatste)";
@@ -1719,26 +1778,66 @@
     }
 
     function renderStepsChart(sessions) {
-      const stepCounts = {};
+      const stepMap = {};
       sessions.forEach((ses) => {
+        const studentKey = ses.code || ses.naam || "onbekend";
+        const studentName = ses.naam || studentKey;
         parseStepErrors(ses.stappenFout).forEach(({ label, count }) => {
           const key = label.toLowerCase();
-          if (!stepCounts[key]) stepCounts[key] = { label: label, count: 0 };
-          stepCounts[key].count += count;
+          if (!stepMap[key]) stepMap[key] = { label, students: {} };
+          if (!stepMap[key].students[studentKey]) {
+            stepMap[key].students[studentKey] = { naam: studentName, count: 0 };
+          }
+          stepMap[key].students[studentKey].count += count;
         });
       });
-      const sorted = Object.values(stepCounts).sort((a, b) => b.count - a.count).slice(0, 6);
+
+      const sorted = Object.values(stepMap)
+        .map((item) => {
+          const studentList = Object.values(item.students).sort(
+            (a, b) => b.count - a.count || a.naam.localeCompare(b.naam, "nl")
+          );
+          const totalFouten = studentList.reduce((s, st) => s + st.count, 0);
+          return {
+            label: item.label,
+            studentCount: studentList.length,
+            totalFouten,
+            studentList
+          };
+        })
+        .sort((a, b) => b.studentCount - a.studentCount || b.totalFouten - a.totalFouten)
+        .slice(0, 6);
+
       if (sorted.length === 0) {
         dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen stap-fouten gevonden voor deze selectie.</div>`;
         return;
       }
-      const maxCount = sorted[0].count;
-      dashLeftPanelBody.innerHTML = sorted.map((item) => `
-        <div class="bar-item">
-          <div class="bar-label-row"><span>${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(8, Math.round((item.count / maxCount) * 100))}%"></div></div>
-        </div>
-      `).join("");
+
+      const maxStudentCount = sorted[0].studentCount;
+      dashLeftPanelBody.innerHTML = sorted
+        .map((item) => {
+          const leerlingLabel = item.studentCount === 1 ? "1 leerling" : `${item.studentCount} leerlingen`;
+          const tooltipLines = item.studentList
+            .map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`)
+            .join("");
+
+          return `
+            <div class="bar-item">
+              <div class="step-tooltip">
+                <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
+                ${tooltipLines}
+              </div>
+              <div class="bar-label-row">
+                <span>${escapeHtml(item.label)}</span>
+                <span>${leerlingLabel}</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${Math.max(8, Math.round((item.studentCount / maxStudentCount) * 100))}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
     }
 
     function renderTopWordsPanel(sessions) {
@@ -1758,7 +1857,7 @@
       }
       const maxCount = sorted[0].count;
       dashLeftPanelBody.innerHTML = sorted.map((item, idx) => `
-        <div class="bar-item">
+        <div class="bar-item" style="cursor:default;">
           <div class="bar-label-row"><span>${idx + 1}. ${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.max(10, Math.round((item.count / maxCount) * 100))}%"></div></div>
         </div>
@@ -1766,7 +1865,8 @@
     }
 
     function renderAttentionCard(classStudents, sessionsByStudent, liveByStudent) {
-      const items = [];
+      const lowScoreItems = [];
+      const highLeaveItems = [];
       const missingStudents = [];
 
       classStudents.forEach((st) => {
@@ -1776,39 +1876,51 @@
           if (liveList.length === 0) missingStudents.push(st);
           return;
         }
+
         const lastSes = list[list.length - 1];
         const lastSc = parseScore(lastSes.score);
         const lastLeaves = Number(lastSes.weggeklikt) || 0;
 
-        if (lastSc && lastSc.pct < 60) {
-          items.push(`
+        if (lastSc && lastSc.pct <= 60) {
+          const leaveExtra = lastLeaves >= 3 ? ` &nbsp;<span class="badge badge-mid">${lastLeaves}&times; weggeklikt</span>` : "";
+          lowScoreItems.push(`
             <div class="attention-item">
-              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button> scoort nog laag</span>
-              <span class="badge badge-low">Laatste: ${escapeHtml(lastSc.raw)}</span>
+              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button></span>
+              <span><span class="badge badge-low">Laatste: ${escapeHtml(lastSc.raw)}</span>${leaveExtra}</span>
             </div>
           `);
-        }
-        if (lastLeaves >= 3) {
-          items.push(`
+        } else if (lastLeaves >= 3) {
+          highLeaveItems.push(`
             <div class="attention-item">
-              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button> klikte vaak weg</span>
-              <span class="badge badge-mid">${lastLeaves}&times; weggeklikt</span>
+              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button></span>
+              <span>
+                ${lastSc ? `<span class="badge badge-neutral">${escapeHtml(lastSc.raw)}</span> ` : ""}
+                <span class="badge badge-mid">${lastLeaves}&times; weggeklikt</span>
+              </span>
             </div>
           `);
         }
       });
 
-      let html = items.slice(0, 6).join("");
+      let html = "";
+
+      if (lowScoreItems.length > 0) {
+        html += `<div class="attention-group-label">Score 6 of lager (${lowScoreItems.length})</div>`;
+        html += lowScoreItems.join("");
+      }
+
+      if (highLeaveItems.length > 0) {
+        html += `<div class="attention-group-label">Hoger dan 6, maar veel weggeklikt (${highLeaveItems.length})</div>`;
+        html += highLeaveItems.join("");
+      }
 
       if (state.dashOnderwerp && missingStudents.length > 0) {
         const links = missingStudents
-          .slice(0, 8)
           .map((st) => `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>`)
           .join(", ");
-        const rest = missingStudents.length > 8 ? ` en nog ${missingStudents.length - 8}` : "";
         html += `
           <div class="attention-missing-box">
-            <strong>Nog niet gemaakt (${missingStudents.length}):</strong> ${links}${rest}
+            <strong>Nog niet gemaakt (${missingStudents.length}):</strong> ${links}
           </div>
         `;
       }
@@ -1852,13 +1964,17 @@
         const lastLeaves = pogingen > 0 ? Number(list[pogingen - 1].weggeklikt) || 0 : 0;
 
         if (state.dashTableFilter === "missing" && (pogingen > 0 || latestLive)) return;
-        if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct < 60) || lastLeaves >= 3)) return;
+        if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct <= 60) || lastLeaves >= 3)) return;
 
         const dotClass = st.status === "online" ? "dot-online" : st.status === "today" ? "dot-today" : "dot-offline";
         const statusText = st.status === "online" ? "Nu actief" : st.status === "today" ? "Vandaag" : st.laatstActief;
         const bezigHtml = st.status === "online" && st.bezigMet
           ? `<div class="dash-meta" style="color:var(--primary); font-weight:600; margin-top:2px;">${escapeHtml(st.bezigMet)}</div>`
           : "";
+
+        const lastFinishedCell = pogingen > 0
+          ? `<span style="font-size:0.82rem; white-space:nowrap;">${escapeHtml(formatShortDatum(list[pogingen - 1].datum))}</span>`
+          : `<span class="dash-meta">—</span>`;
 
         let scoreCell = `<span class="badge badge-neutral">Nog niet gemaakt</span>`;
         if (pogingen === 1 && lastSc) {
@@ -1869,16 +1985,6 @@
         if (latestLive) {
           const liveBadge = `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(latestLive.score || "0/?")}</span>`;
           scoreCell = pogingen > 0 ? `${scoreCell}<div style="margin-top:4px;">${liveBadge}</div>` : liveBadge;
-        }
-
-        let growthCell = "—";
-        if (pogingen >= 2 && firstSc && lastSc) {
-          const diffGrade = (lastSc.pct - firstSc.pct) / 10;
-          growthCell = diffGrade > 0.05
-            ? `<span class="badge badge-good">+${diffGrade.toFixed(1).replace(".", ",")} 📈</span>`
-            : diffGrade < -0.05
-            ? `<span class="badge badge-low">${diffGrade.toFixed(1).replace(".", ",")} 📉</span>`
-            : `<span class="badge badge-neutral">0</span>`;
         }
 
         const durations = list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
@@ -1935,9 +2041,9 @@
               <span class="status-dot ${dotClass}"></span><span style="font-size:0.82rem">${escapeHtml(statusText)}</span>
               ${bezigHtml}
             </td>
+            <td>${lastFinishedCell}</td>
             <td>${pogingen}&times;${latestLive ? ' <span class="dash-meta">(+live)</span>' : ""}</td>
             <td>${scoreCell}</td>
-            <td>${growthCell}</td>
             <td>${escapeHtml(timeCell)}</td>
             <td>${leaveCell}</td>
             <td style="max-width:240px; font-size:0.82rem; color:var(--text-muted); line-height:1.45">${lastDetailHtml}</td>
@@ -1956,6 +2062,13 @@
       renderDashboardFilters();
     });
 
+    function getOnderdeelDisplayLabel(ses) {
+      if (ses.onderdeel !== "Woordjes") return ses.onderdeel;
+      if (ses.richting === "DOEL-NL") return `Woordjes (${ses.vak && ses.vak !== "-" ? ses.vak : "Doeltaal"} → NL)`;
+      if (ses.richting === "NL-DOEL") return `Woordjes (NL → ${ses.vak && ses.vak !== "-" ? ses.vak : "Doeltaal"})`;
+      return "Woordjes";
+    }
+
     function openStudentDetail(studentCode) {
       if (!state.dashData) return;
       const st = state.dashData.students.find((s) => s.code === studentCode);
@@ -1968,6 +2081,9 @@
       updateHeaderForUser(true);
       startDashAutoRefresh();
 
+      const allStudentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
+      const studentSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
+
       const dotHtml = st.status === "online"
         ? `<span class="status-dot dot-online"></span>Nu actief${st.bezigMet ? " (" + escapeHtml(st.bezigMet) + ")" : ""}`
         : st.status === "today"
@@ -1975,27 +2091,15 @@
         : '<span class="status-dot dot-offline"></span>' + escapeHtml(st.laatstActief);
 
       detailStudentName.textContent = `${st.naam} (${st.klas})`;
-      detailStudentMeta.innerHTML = `${dotHtml} &nbsp;•&nbsp; Code: ${escapeHtml(st.code)} &nbsp;•&nbsp; ${st.aantalLogins} keer ingelogd`;
-
-      const allStudentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
-      const studentSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
-
-      detailTotalRuns.textContent = studentSessions.length;
-      detailLogins.textContent = `${st.aantalLogins} logins totaal`;
-
-      const scores = studentSessions.map((s) => parseScore(s.score)).filter(Boolean);
-      detailAvgScore.textContent = scores.length > 0 ? (scores.reduce((sum, sc) => sum + sc.pct, 0) / scores.length / 10).toFixed(1).replace(".", ",") : "-";
-
-      const totalSec = studentSessions.reduce((sum, s) => sum + parseDurationSec(s.tijdsduur), 0);
-      detailTotalTime.textContent = totalSec > 0 ? formatDuration(totalSec) : "-";
-      detailTotalLeaves.textContent = `${studentSessions.reduce((sum, s) => sum + (Number(s.weggeklikt) || 0), 0)}×`;
+      detailStudentMeta.innerHTML = `${dotHtml} &nbsp;•&nbsp; Code: ${escapeHtml(st.code)} &nbsp;•&nbsp; ${st.aantalLogins} keer ingelogd &nbsp;•&nbsp; <strong>${studentSessions.length} afgeronde rondes</strong>`;
 
       const byTopic = {};
       studentSessions.forEach((ses) => {
         const topics = splitTopics(ses.onderwerpen);
         const topicLabel = topics.length > 0 ? topics.join(", ") : "Algemeen";
-        const key = `${ses.onderdeel}__${topicLabel.toLowerCase()}`;
-        if (!byTopic[key]) byTopic[key] = { onderdeel: ses.onderdeel, onderwerp: topicLabel, list: [] };
+        const onderdeelLabel = getOnderdeelDisplayLabel(ses);
+        const key = `${onderdeelLabel}__${topicLabel.toLowerCase()}`;
+        if (!byTopic[key]) byTopic[key] = { onderdeel: onderdeelLabel, rawOnderdeel: ses.onderdeel, onderwerp: topicLabel, list: [] };
         byTopic[key].list.push(ses);
       });
 
@@ -2009,17 +2113,11 @@
           scoreHtml = `${escapeHtml(firstSc.raw)} &rarr; <span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
         }
 
-        let growthHtml = "—";
-        if (grp.list.length >= 2 && firstSc && lastSc) {
-          const diff = (lastSc.pct - firstSc.pct) / 10;
-          growthHtml = diff > 0.05 ? `<span class="badge badge-good">+${diff.toFixed(1).replace(".", ",")} 📈</span>` : diff < -0.05 ? `<span class="badge badge-low">${diff.toFixed(1).replace(".", ",")} 📉</span>` : "0";
-        }
-
         const durs = grp.list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
         const gemTijd = durs.length > 0 ? formatDuration(Math.round(durs.reduce((a, b) => a + b, 0) / durs.length)) : "—";
 
         let topIssueText = "Geen fouten";
-        if (grp.onderdeel === "Woordjes") {
+        if (grp.rawOnderdeel === "Woordjes") {
           const wCounts = {};
           grp.list.forEach((s) => parseQuestionMistakes(s.vragenFout).forEach((m) => {
             const core = m.split("->")[0].trim();
@@ -2046,19 +2144,19 @@
             <td><strong>${escapeHtml(grp.onderwerp)}</strong></td>
             <td>${grp.list.length}&times;</td>
             <td>${scoreHtml}</td>
-            <td>${growthHtml}</td>
             <td>${escapeHtml(gemTijd)}</td>
             <td>${escapeHtml(topIssueText)}</td>
           </tr>
         `;
       });
 
-      detailTopicsBody.innerHTML = topicRows.length > 0 ? topicRows.join("") : `<tr><td colspan="7" class="empty-note">Deze leerling heeft nog geen oefeningen afgerond.</td></tr>`;
+      detailTopicsBody.innerHTML = topicRows.length > 0 ? topicRows.join("") : `<tr><td colspan="6" class="empty-note">Deze leerling heeft nog geen oefeningen afgerond.</td></tr>`;
 
       const newestFirst = [...allStudentSessions].sort((a, b) => {
         if (a.status !== b.status) return a.status === "bezig" ? -1 : 1;
         return b.timestampMs - a.timestampMs;
       });
+
       detailSessionsList.innerHTML = newestFirst.length > 0
         ? newestFirst.map((ses) => {
             const isLive = ses.status === "bezig";
@@ -2066,10 +2164,31 @@
             const scoreBadge = isLive
               ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
               : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>`;
+
+            const onderdeelDisplay = getOnderdeelDisplayLabel(ses);
+
+            const stappenRaw = String(ses.stappenFout || "").trim();
+            const stappenItems =
+              stappenRaw &&
+              stappenRaw.toLowerCase() !== "geen" &&
+              stappenRaw.toLowerCase() !== "geen fouten"
+                ? stappenRaw.split(";").map((s) => s.trim()).filter(Boolean)
+                : [];
+            const stappenHtml =
+              stappenItems.length > 1
+                ? `<ul class="mistake-list">${stappenItems.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
+                : ` ${escapeHtml(stappenRaw || "Geen")}`;
+
+            const mistakes = parseQuestionMistakes(ses.vragenFout);
+            const mistakesHtml =
+              mistakes.length > 0
+                ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>`
+                : " Geen";
+
             return `
               <div class="session-card">
                 <div class="session-card-head">
-                  <strong>${escapeHtml(ses.onderdeel)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
+                  <strong>${escapeHtml(onderdeelDisplay)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
                   <div>
                     ${scoreBadge}
                     <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}</span>
@@ -2077,8 +2196,8 @@
                   </div>
                 </div>
                 <div class="dash-meta">${escapeHtml(ses.datum)}</div>
-                <div class="session-detail-line"><strong>${ses.onderdeel === "Woordjes" ? "Hulp bij woordjes:" : "Vastgelopen bij stappen:"}</strong> ${escapeHtml(ses.stappenFout || "Geen")}</div>
-                <div class="session-detail-line"><strong>Foute antwoorden:</strong> ${escapeHtml(ses.vragenFout || "Geen")}</div>
+                <div class="session-detail-line"><strong>${ses.onderdeel === "Woordjes" ? "Hulp bij woordjes:" : "Vastgelopen bij stappen:"}</strong>${stappenHtml}</div>
+                <div class="session-detail-line"><strong>Foute antwoorden:</strong>${mistakesHtml}</div>
               </div>
             `;
           }).join("")
