@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -101,7 +102,7 @@
     .dash-topbar h2 { font-size: 1.25rem; }
     .dash-meta { font-size: 0.82rem; color: var(--text-muted); }
     .live-pill { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
-    .dash-filter-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+    .dash-filter-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
     .filter-row { margin-bottom: 14px; }
     .filter-row:last-child { margin-bottom: 0; }
     .filter-label { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px; }
@@ -110,6 +111,20 @@
     .pill-btn:hover { border-color: #5eead4; background: #f8fffe; }
     .pill-btn.active { background: var(--primary); border-color: var(--primary); color: white; }
     .filter-hint { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
+    .time-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+    }
+    .time-filter-label { font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .time-filter-bar .pill-btn { padding: 5px 12px; font-size: 0.83rem; }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
     @media (max-width: 640px) { .kpi-grid { grid-template-columns: 1fr; } }
     .kpi-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
@@ -120,7 +135,9 @@
     @media (max-width: 700px) { .analysis-grid { grid-template-columns: 1fr; } }
     .panel-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     .panel-title { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .bar-item { position: relative; margin-bottom: 12px; cursor: help; padding: 2px 0; }
+    .bar-item { position: relative; margin-bottom: 10px; padding: 4px 6px; margin-left: -6px; margin-right: -6px; border-radius: 8px; transition: background 0.15s; }
+    .bar-item.interactive { cursor: pointer; }
+    .bar-item.interactive:hover, .bar-item.open { background: #f8fafc; }
     .bar-item:last-child { margin-bottom: 0; }
     .bar-label-row { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; gap: 8px; }
     .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
@@ -142,7 +159,18 @@
       box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22);
       pointer-events: none;
     }
-    .bar-item:hover .step-tooltip { display: block; }
+    @media (hover: hover) {
+      .bar-item.interactive:hover .step-tooltip { display: block; }
+    }
+    .bar-item.open .step-tooltip { display: block; }
+    @media (max-width: 700px) {
+      .bar-item.open .step-tooltip {
+        position: static;
+        margin-top: 8px;
+        max-width: 100%;
+        box-shadow: none;
+      }
+    }
     .step-tooltip-title { font-weight: 700; color: #5eead4; margin-bottom: 4px; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; }
     .attention-group-label { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 10px 0 6px; }
     .attention-group-label:first-child { margin-top: 0; }
@@ -335,10 +363,6 @@
             <div class="filter-label">2. Kies onderdeel</div>
             <div id="dashOnderdeelPills" class="pill-group"></div>
           </div>
-          <div id="dashRichtingRow" class="filter-row hidden">
-            <div class="filter-label">2b. Kies overhoorrichting</div>
-            <div id="dashRichtingPills" class="pill-group"></div>
-          </div>
           <div id="dashPeriodeRow" class="filter-row hidden">
             <div id="dashPeriodeLabel" class="filter-label">3. Kies periode</div>
             <div id="dashPeriodePills" class="pill-group"></div>
@@ -347,8 +371,15 @@
             <div id="dashOnderwerpLabel" class="filter-label">4. Zoom in op onderwerp</div>
             <div id="dashOnderwerpPills" class="pill-group"></div>
           </div>
-          <div class="filter-row">
-            <div class="filter-label">5. Tijdsperiode</div>
+          <div id="dashRichtingRow" class="filter-row hidden">
+            <div class="filter-label">4b. Kies overhoorrichting</div>
+            <div id="dashRichtingPills" class="pill-group"></div>
+          </div>
+        </div>
+
+        <div id="dashSummarySection" class="hidden">
+          <div class="time-filter-bar">
+            <span class="time-filter-label">&#128338; Tijdsperiode</span>
             <div id="dashTijdPills" class="pill-group">
               <button class="pill-btn active" data-tijd="all" type="button">Alles</button>
               <button class="pill-btn" data-tijd="24h" type="button">Laatste 24 uur</button>
@@ -356,9 +387,7 @@
               <button class="pill-btn" data-tijd="14d" type="button">Laatste 14 dagen</button>
             </div>
           </div>
-        </div>
 
-        <div id="dashSummarySection" class="hidden">
           <div class="kpi-grid">
             <div class="kpi-card">
               <div class="kpi-label">Gemaakt door klas</div>
@@ -626,6 +655,11 @@
     const detailStudentMeta = document.getElementById("detailStudentMeta");
     const detailTopicsBody = document.getElementById("detailTopicsBody");
     const detailSessionsList = document.getElementById("detailSessionsList");
+
+    // Sluit eventueel geopende stap-tooltips als je ergens anders tikt/klikt
+    document.addEventListener("click", () => {
+      document.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
+    });
 
     // =========================================================================
     // ANTI-PLAKKEN, ANTI-KOPIËREN & WEGKLIK-TELLER
@@ -1506,9 +1540,9 @@
         state.dashKlas = null;
         dashKlasPills.innerHTML = `<span class="filter-hint">Nog geen leerlingen gevonden.</span>`;
         dashOnderdeelRow.classList.add("hidden");
-        dashRichtingRow.classList.add("hidden");
         dashPeriodeRow.classList.add("hidden");
         dashOnderwerpRow.classList.add("hidden");
+        dashRichtingRow.classList.add("hidden");
         dashSummarySection.classList.add("hidden");
         return;
       }
@@ -1550,42 +1584,6 @@
         });
         dashOnderdeelPills.appendChild(btn);
       });
-
-      if (state.dashOnderdeel === "Woordjes") {
-        dashRichtingRow.classList.remove("hidden");
-        const heeftOudeZonderRichting = state.dashData.sessions.some(
-          (s) => s.onderdeel === "Woordjes" && !s.richting
-        );
-        const richtingOpties = [
-          { key: "DOEL-NL", label: formatRichtingLabel("DOEL-NL", state.dashVak) },
-          { key: "NL-DOEL", label: formatRichtingLabel("NL-DOEL", state.dashVak) }
-        ];
-        if (heeftOudeZonderRichting) {
-          richtingOpties.push({ key: "ALL", label: "Alle (incl. eerder)" });
-        }
-
-        const geldigeKeys = richtingOpties.map((r) => r.key);
-        if (!state.dashRichting || !geldigeKeys.includes(state.dashRichting)) {
-          state.dashRichting = "DOEL-NL";
-        }
-
-        dashRichtingPills.innerHTML = "";
-        richtingOpties.forEach((opt) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = `pill-btn ${state.dashRichting === opt.key ? "active" : ""}`;
-          btn.textContent = opt.label;
-          btn.addEventListener("click", () => {
-            state.dashRichting = opt.key;
-            dashRichtingPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            renderDashboardSummary(extractYearNum(state.dashKlas));
-          });
-          dashRichtingPills.appendChild(btn);
-        });
-      } else {
-        dashRichtingRow.classList.add("hidden");
-      }
 
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
@@ -1696,6 +1694,43 @@
         }
       }
 
+      // 4b. Richting-keuze bij Woordjes (onder 4. Kies hoofdstuk)
+      if (state.dashOnderdeel === "Woordjes" && state.dashOnderwerp) {
+        dashRichtingRow.classList.remove("hidden");
+        const heeftOudeZonderRichting = state.dashData.sessions.some(
+          (s) => s.onderdeel === "Woordjes" && !s.richting
+        );
+        const richtingOpties = [
+          { key: "DOEL-NL", label: formatRichtingLabel("DOEL-NL", state.dashVak) },
+          { key: "NL-DOEL", label: formatRichtingLabel("NL-DOEL", state.dashVak) }
+        ];
+        if (heeftOudeZonderRichting) {
+          richtingOpties.push({ key: "ALL", label: "Alle (incl. eerder)" });
+        }
+
+        const geldigeKeys = richtingOpties.map((r) => r.key);
+        if (!state.dashRichting || !geldigeKeys.includes(state.dashRichting)) {
+          state.dashRichting = "DOEL-NL";
+        }
+
+        dashRichtingPills.innerHTML = "";
+        richtingOpties.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pill-btn ${state.dashRichting === opt.key ? "active" : ""}`;
+          btn.textContent = opt.label;
+          btn.addEventListener("click", () => {
+            state.dashRichting = opt.key;
+            dashRichtingPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            renderDashboardSummary(extractYearNum(state.dashKlas));
+          });
+          dashRichtingPills.appendChild(btn);
+        });
+      } else {
+        dashRichtingRow.classList.add("hidden");
+      }
+
       renderDashboardSummary(targetYearNum);
     }
 
@@ -1764,11 +1799,11 @@
       kpiTime.textContent = allDurations.length > 0 ? formatDuration(Math.round(allDurations.reduce((a, b) => a + b, 0) / allDurations.length)) : "-";
 
       if (state.dashOnderdeel === "Woordjes") {
-        dashLeftPanelTitle.textContent = "Top-5 struikelwoorden van de klas";
+        dashLeftPanelTitle.innerHTML = `<span>Top-5 struikelwoorden van de klas</span>`;
         dashLastColHeader.textContent = "Foute woordjes (laatste)";
         renderTopWordsPanel(matchingSessions);
       } else {
-        dashLeftPanelTitle.textContent = "Wat vinden leerlingen moeilijk? (Stappen)";
+        dashLeftPanelTitle.innerHTML = `<span>Wat vinden leerlingen moeilijk? (Stappen)</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
         dashLastColHeader.textContent = "Vastgelopen bij stappen";
         renderStepsChart(matchingSessions);
       }
@@ -1822,11 +1857,7 @@
             .join("");
 
           return `
-            <div class="bar-item">
-              <div class="step-tooltip">
-                <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
-                ${tooltipLines}
-              </div>
+            <div class="bar-item interactive">
               <div class="bar-label-row">
                 <span>${escapeHtml(item.label)}</span>
                 <span>${leerlingLabel}</span>
@@ -1834,10 +1865,24 @@
               <div class="bar-track">
                 <div class="bar-fill" style="width:${Math.max(8, Math.round((item.studentCount / maxStudentCount) * 100))}%"></div>
               </div>
+              <div class="step-tooltip">
+                <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
+                ${tooltipLines}
+              </div>
             </div>
           `;
         })
         .join("");
+
+      // Mobiel-vriendelijk: tik/klik op een balkje opent/sluit het namenlijstje
+      dashLeftPanelBody.querySelectorAll(".bar-item.interactive").forEach((bar) => {
+        bar.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const wasOpen = bar.classList.contains("open");
+          dashLeftPanelBody.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
+          if (!wasOpen) bar.classList.add("open");
+        });
+      });
     }
 
     function renderTopWordsPanel(sessions) {
@@ -1857,7 +1902,7 @@
       }
       const maxCount = sorted[0].count;
       dashLeftPanelBody.innerHTML = sorted.map((item, idx) => `
-        <div class="bar-item" style="cursor:default;">
+        <div class="bar-item">
           <div class="bar-label-row"><span>${idx + 1}. ${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.max(10, Math.round((item.count / maxCount) * 100))}%"></div></div>
         </div>
@@ -2264,4 +2309,3 @@
   </script>
 </body>
 </html>
-```
