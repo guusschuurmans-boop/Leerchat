@@ -614,6 +614,9 @@ function formatVragenFout(fouteItems, mode) {
   return fouteItems
     .map((f) => {
       if (mode === "woordjes") {
+        if (f.vraagRichting === "NL-DOEL") {
+          return `${f.nederlands} (${f.doeltaal}) -> fout: "${f.eersteFout}"`;
+        }
         return `${f.doeltaal} (${f.nederlands}) -> fout: "${f.eersteFout}"`;
       }
       return `${f.vraag} -> fout: "${f.eersteFout}"`;
@@ -1409,8 +1412,6 @@ app.post("/api/dashboard", async (req, res) => {
       if (!isVakAllowed(r.vak)) return;
 
       const tsMs = new Date(r.created_at).getTime();
-      if (isBezig && tsMs < liveGrensMs) return;
-
       const isWoordjes = actieLow.includes("woordjes");
       let richting = "";
       if (isWoordjes) {
@@ -1434,12 +1435,12 @@ app.post("/api/dashboard", async (req, res) => {
         score: r.score || "",
         stappenFout: r.vastgelopen_bij_stappen || "",
         vragenFout: r.lastige_vragen || "",
-        tijdsduur: isBezig ? `${r.tijdsduur || "0 sec"} (live)` : r.tijdsduur || "",
+        tijdsduur: r.tijdsduur || "",
         weggeklikt: String(r.keer_weggeklikt ?? 0)
       };
 
       sessions.push(item);
-      if (isBezig) liveSessions.push(item);
+      if (isBezig && tsMs >= liveGrensMs) liveSessions.push(item);
     });
 
     return res.json({
@@ -2457,7 +2458,7 @@ app.post("/api/chat", async (req, res) => {
         aiVolgende || cleanFallbackStepText(volgendeStapObj.vraag, "");
       saveSession(state);
 
-      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
