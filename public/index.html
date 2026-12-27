@@ -178,7 +178,10 @@
     .attention-item:last-child { margin-bottom: 0; }
     .attention-missing-box { padding: 9px 11px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 0.84rem; margin-top: 10px; line-height: 1.55; }
     .table-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
-    .search-input { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.88rem; outline: none; min-width: 210px; }
+    .table-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sort-select { padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.86rem; font-weight: 600; background: white; color: var(--text); outline: none; cursor: pointer; }
+    .sort-select:focus { border-color: var(--primary); }
+    .search-input { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.88rem; outline: none; min-width: 195px; }
     .search-input:focus { border-color: var(--primary); }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left; }
@@ -213,7 +216,7 @@
     <div class="header">
       <div>
         <h1 id="headerTitle">Leerchat</h1>
-        <p id="headerSubtitle">Oefen woordjes en grammatica met je persoonlijke AI-docent</p>
+        <p id="headerSubtitle">Oefen woordjes en grammatica</p>
       </div>
       <div id="userBadge" class="header-actions hidden">
         <div class="user-badge"><span id="displayUserInfo"></span></div>
@@ -282,15 +285,14 @@
               <label for="richtingSelect">Overhoorrichting</label>
               <select id="richtingSelect"></select>
             </div>
-            <button id="startWoordjesBtn" class="btn-primary" type="button">Start AI Woordjestrainer &rarr;</button>
+            <button id="startWoordjesBtn" class="btn-primary" type="button">Start woordjestrainer &rarr;</button>
             <div id="startWoordjesError" class="error-msg"></div>
           </div>
         </div>
 
         <div id="stepGrammatica" class="step-section hidden">
           <div class="step-header">
-            <div class="step-title"><span class="step-number">5</span> Kies één of meerdere grammatica-onderwerpen</div>
-            <button id="selectAllTopicsBtn" class="btn-secondary" type="button">Alles selecteren</button>
+            <div class="step-title"><span class="step-number">5</span> Kies een grammatica-onderwerp</div>
           </div>
           <div id="onderwerpOptions" class="options-grid" style="margin-bottom: 20px;"></div>
 
@@ -303,13 +305,13 @@
                 <option value="0">Alle vragen uit de lijst</option>
               </select>
             </div>
-            <button id="startGrammaticaBtn" class="btn-primary" type="button">Start AI Grammaticatrainer &rarr;</button>
+            <button id="startGrammaticaBtn" class="btn-primary" type="button">Start grammaticatrainer &rarr;</button>
             <div id="startGrammaticaError" class="error-msg"></div>
           </div>
         </div>
       </div>
 
-      <!-- 3. INGEBOUWDE AI-OEFENCHAT -->
+      <!-- 3. INGEBOUWDE OEFENCHAT -->
       <div id="chatView" class="hidden fade-in">
         <div class="chat-topbar">
           <div class="chat-context">
@@ -359,13 +361,13 @@
             <div class="filter-label">1. Kies klas</div>
             <div id="dashKlasPills" class="pill-group"></div>
           </div>
-          <div id="dashOnderdeelRow" class="filter-row hidden">
-            <div class="filter-label">2. Kies onderdeel</div>
-            <div id="dashOnderdeelPills" class="pill-group"></div>
-          </div>
           <div id="dashPeriodeRow" class="filter-row hidden">
-            <div id="dashPeriodeLabel" class="filter-label">3. Kies periode</div>
+            <div id="dashPeriodeLabel" class="filter-label">2. Kies periode</div>
             <div id="dashPeriodePills" class="pill-group"></div>
+          </div>
+          <div id="dashOnderdeelRow" class="filter-row hidden">
+            <div class="filter-label">3. Kies onderdeel</div>
+            <div id="dashOnderdeelPills" class="pill-group"></div>
           </div>
           <div id="dashOnderwerpRow" class="filter-row hidden">
             <div id="dashOnderwerpLabel" class="filter-label">4. Zoom in op onderwerp</div>
@@ -429,7 +431,16 @@
                 <button class="pill-btn" data-filter="missing" type="button">Nog niet gemaakt</button>
                 <button class="pill-btn" data-filter="attention" type="button">Opvallend (&le;6 of vaak weggeklikt)</button>
               </div>
-              <input id="dashSearchInput" class="search-input" type="text" placeholder="Zoek leerling op naam..." />
+              <div class="table-controls">
+                <select id="dashSortSelect" class="sort-select" aria-label="Sorteer leerlingenlijst">
+                  <option value="name-asc" selected>Sorteer: Naam (A-Z)</option>
+                  <option value="score-asc">Sorteer: Laagste score eerst</option>
+                  <option value="score-desc">Sorteer: Hoogste score eerst</option>
+                  <option value="leaves-desc">Sorteer: Vaakst weggeklikt</option>
+                  <option value="last-desc">Sorteer: Laatst afgerond</option>
+                </select>
+                <input id="dashSearchInput" class="search-input" type="text" placeholder="Zoek leerling op naam..." />
+              </div>
             </div>
 
             <div class="table-wrap">
@@ -483,7 +494,7 @@
         </div>
 
         <div class="panel-card">
-          <div class="panel-title">Live &amp; afgeronde sessies &amp; gemaakte fouten</div>
+          <div class="panel-title">Live, niet-afgemaakte &amp; afgeronde sessies</div>
           <div id="detailSessionsList"></div>
         </div>
       </div>
@@ -545,13 +556,14 @@
       dashData: null,
       dashVak: null,
       dashKlas: null,
-      dashOnderdeel: null,
-      dashRichting: "DOEL-NL",
       dashPeriode: null,
+      dashOnderdeel: null,
       dashOnderwerp: null,
+      dashRichting: "DOEL-NL",
       dashTijdFilter: "all",
       dashPeriodTopicSet: new Set(),
       dashTableFilter: "all",
+      dashSort: "name-asc",
       dashSearch: "",
       currentDetailCode: null,
       dashTimer: null,
@@ -594,7 +606,6 @@
     const onderwerpOptionsEl = document.getElementById("onderwerpOptions");
 
     const selectAllChaptersBtn = document.getElementById("selectAllChaptersBtn");
-    const selectAllTopicsBtn = document.getElementById("selectAllTopicsBtn");
 
     const woordjesSettings = document.getElementById("woordjesSettings");
     const richtingSelect = document.getElementById("richtingSelect");
@@ -624,16 +635,16 @@
     const dashVakRow = document.getElementById("dashVakRow");
     const dashVakPills = document.getElementById("dashVakPills");
     const dashKlasPills = document.getElementById("dashKlasPills");
-    const dashOnderdeelRow = document.getElementById("dashOnderdeelRow");
-    const dashOnderdeelPills = document.getElementById("dashOnderdeelPills");
-    const dashRichtingRow = document.getElementById("dashRichtingRow");
-    const dashRichtingPills = document.getElementById("dashRichtingPills");
     const dashPeriodeRow = document.getElementById("dashPeriodeRow");
     const dashPeriodeLabel = document.getElementById("dashPeriodeLabel");
     const dashPeriodePills = document.getElementById("dashPeriodePills");
+    const dashOnderdeelRow = document.getElementById("dashOnderdeelRow");
+    const dashOnderdeelPills = document.getElementById("dashOnderdeelPills");
     const dashOnderwerpRow = document.getElementById("dashOnderwerpRow");
     const dashOnderwerpLabel = document.getElementById("dashOnderwerpLabel");
     const dashOnderwerpPills = document.getElementById("dashOnderwerpPills");
+    const dashRichtingRow = document.getElementById("dashRichtingRow");
+    const dashRichtingPills = document.getElementById("dashRichtingPills");
     const dashTijdPills = document.getElementById("dashTijdPills");
     const dashSummarySection = document.getElementById("dashSummarySection");
 
@@ -646,6 +657,7 @@
     const dashLeftPanelBody = document.getElementById("dashLeftPanelBody");
     const dashAttentionList = document.getElementById("dashAttentionList");
     const dashTableFilterPills = document.getElementById("dashTableFilterPills");
+    const dashSortSelect = document.getElementById("dashSortSelect");
     const dashSearchInput = document.getElementById("dashSearchInput");
     const dashLastColHeader = document.getElementById("dashLastColHeader");
     const dashStudentTableBody = document.getElementById("dashStudentTableBody");
@@ -772,7 +784,7 @@
       loginView.classList.remove("hidden");
       userBadge.classList.add("hidden");
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Oefen woordjes en grammatica met je persoonlijke AI-docent";
+      headerSubtitle.textContent = "Oefen woordjes en grammatica";
       studentCodeInput.value = "";
       loginError.textContent = "";
       studentCodeInput.focus();
@@ -826,7 +838,7 @@
       menuView.classList.remove("hidden");
       updateHeaderForUser(false);
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Kies wat je wilt oefenen: woordjes of grammatica";
+      headerSubtitle.textContent = "Oefen woordjes en grammatica";
       welcomeBanner.textContent = `Hoi ${state.naam}! Kies hieronder wat je wilt gaan oefenen.`;
 
       if (!state.menu || !state.menu.vakken || state.menu.vakken.length === 0) {
@@ -1099,6 +1111,7 @@
       }
     }
 
+    // Grammatica: slechts 1 onderwerp aanklikbaar
     function renderOnderwerpen() {
       onderwerpOptionsEl.innerHTML = "";
       if (!state.selectedPeriode || !state.selectedPeriode.grammatica) return;
@@ -1110,27 +1123,13 @@
         btn.className = `option-card ${isSelected ? "selected" : ""}`;
         btn.innerHTML = `<span>${escapeHtml(ond.naam)}</span><span class="option-sub">${ond.aantal} vragen</span>`;
         btn.addEventListener("click", () => {
-          if (state.selectedOnderwerpen.includes(ond.naam)) {
-            state.selectedOnderwerpen = state.selectedOnderwerpen.filter((o) => o !== ond.naam);
-          } else {
-            state.selectedOnderwerpen.push(ond.naam);
-          }
+          state.selectedOnderwerpen = [ond.naam];
           renderOnderwerpen();
-          state.selectedOnderwerpen.length > 0 ? revealStep(grammaticaSettings) : grammaticaSettings.classList.add("hidden");
+          revealStep(grammaticaSettings);
         });
         onderwerpOptionsEl.appendChild(btn);
       });
-      const allSelected = state.selectedOnderwerpen.length === alleOnd.length && alleOnd.length > 0;
-      selectAllTopicsBtn.textContent = allSelected ? "Deselecteer alles" : "Alles selecteren";
     }
-
-    selectAllTopicsBtn.addEventListener("click", () => {
-      if (!state.selectedPeriode || !state.selectedPeriode.grammatica) return;
-      const alleNamen = state.selectedPeriode.grammatica.onderwerpen.map((o) => o.naam);
-      state.selectedOnderwerpen = state.selectedOnderwerpen.length === alleNamen.length ? [] : [...alleNamen];
-      renderOnderwerpen();
-      state.selectedOnderwerpen.length > 0 ? revealStep(grammaticaSettings) : grammaticaSettings.classList.add("hidden");
-    });
 
     function revealStep(el) {
       if (el.classList.contains("hidden")) {
@@ -1146,7 +1145,7 @@
     startWoordjesBtn.addEventListener("click", async () => {
       startWoordjesError.textContent = "";
       startWoordjesBtn.disabled = true;
-      startWoordjesBtn.textContent = "AI-docent voorbereiden...";
+      startWoordjesBtn.textContent = "Woordjestrainer voorbereiden...";
       const richting = richtingSelect.value;
       const aantalWoorden = 0;
 
@@ -1176,23 +1175,24 @@
         state.chatRichting = richting;
         state.chatHistory = data.history;
 
+        const richtingTekst = formatRichtingLabel(richting, state.selectedVak.naam);
         openChatView(
-          `${state.selectedVak.naam} Woordjes • ${state.selectedHoofdstukken.join(", ")}`,
-          `${state.selectedJaar.naam} • ${state.selectedPeriode.naam} • ${data.words.length} woordjes`,
+          `${state.selectedVak.naam} — ${state.selectedHoofdstukken.join(", ")}`,
+          `${richtingTekst} • ${data.words.length} woordjes`,
           data.reply
         );
       } catch (err) {
-        startWoordjesError.textContent = "Verbinding met de AI-server mislukt.";
+        startWoordjesError.textContent = "Verbinding met de server mislukt.";
       } finally {
         startWoordjesBtn.disabled = false;
-        startWoordjesBtn.innerHTML = "Start AI Woordjestrainer &rarr;";
+        startWoordjesBtn.innerHTML = "Start woordjestrainer &rarr;";
       }
     });
 
     startGrammaticaBtn.addEventListener("click", async () => {
       startGrammaticaError.textContent = "";
       startGrammaticaBtn.disabled = true;
-      startGrammaticaBtn.textContent = "AI-docent voorbereiden...";
+      startGrammaticaBtn.textContent = "Grammaticatrainer voorbereiden...";
       const aantalVragen = Number(aantalVragenSelect.value);
 
       try {
@@ -1221,15 +1221,15 @@
         state.chatHistory = data.history;
 
         openChatView(
-          `${state.selectedVak.naam} Grammatica • ${state.selectedOnderwerpen.join(", ")}`,
-          `${state.selectedJaar.naam} • ${state.selectedPeriode.naam} • ${data.questions.length} vragen`,
+          `${state.selectedVak.naam} — ${state.selectedOnderwerpen.join(", ")}`,
+          `${data.questions.length} vragen`,
           data.reply
         );
       } catch (err) {
-        startGrammaticaError.textContent = "Verbinding met de AI-server mislukt.";
+        startGrammaticaError.textContent = "Verbinding met de server mislukt.";
       } finally {
         startGrammaticaBtn.disabled = false;
-        startGrammaticaBtn.innerHTML = "Start AI Grammaticatrainer &rarr;";
+        startGrammaticaBtn.innerHTML = "Start grammaticatrainer &rarr;";
       }
     });
 
@@ -1238,6 +1238,8 @@
       hideAllViews();
       mainContainer.classList.remove("wide");
       chatView.classList.remove("hidden");
+      headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Oefen woordjes en grammatica";
       chatError.textContent = "";
       roundFinishedBar.classList.add("hidden");
 
@@ -1363,7 +1365,7 @@
         const typing = document.createElement("div");
         typing.id = "typingIndicator";
         typing.className = "msg-typing";
-        typing.textContent = "AI-docent kijkt na...";
+        typing.textContent = "Nakijken...";
         chatMessages.appendChild(typing);
         chatMessages.scrollTop = chatMessages.scrollHeight;
       }
@@ -1423,6 +1425,15 @@
       const raw = String(datumStr || "").trim();
       if (!raw) return "—";
       return raw.replace(/:\d{2}$/, "");
+    }
+
+    function formatMistakeHtml(raw) {
+      const str = String(raw || "").trim();
+      const m = str.match(/^(.*?)\s*->\s*fout:\s*"?(.+?)"?\s*$/i);
+      if (m) {
+        return `${escapeHtml(m[1].trim())} &rarr; <strong>${escapeHtml(m[2].trim())}</strong>`;
+      }
+      return escapeHtml(str);
     }
 
     function getTimeFilterCutoffMs(filterKey) {
@@ -1531,6 +1542,7 @@
         state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
       }
 
+      // 1. Kies klas
       const klassenSet = new Set();
       state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
       const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -1539,8 +1551,8 @@
       if (klassen.length === 0) {
         state.dashKlas = null;
         dashKlasPills.innerHTML = `<span class="filter-hint">Nog geen leerlingen gevonden.</span>`;
-        dashOnderdeelRow.classList.add("hidden");
         dashPeriodeRow.classList.add("hidden");
+        dashOnderdeelRow.classList.add("hidden");
         dashOnderwerpRow.classList.add("hidden");
         dashRichtingRow.classList.add("hidden");
         dashSummarySection.classList.add("hidden");
@@ -1567,24 +1579,7 @@
 
       const targetYearNum = extractYearNum(state.dashKlas);
 
-      dashOnderdeelRow.classList.remove("hidden");
-      const onderdelen = ["Grammatica", "Woordjes"];
-      if (!state.dashOnderdeel) state.dashOnderdeel = "Grammatica";
-      dashOnderdeelPills.innerHTML = "";
-      onderdelen.forEach((ond) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `pill-btn ${state.dashOnderdeel === ond ? "active" : ""}`;
-        btn.textContent = ond;
-        btn.addEventListener("click", () => {
-          state.dashOnderdeel = ond;
-          state.dashPeriode = null;
-          state.dashOnderwerp = null;
-          renderDashboardFilters();
-        });
-        dashOnderdeelPills.appendChild(btn);
-      });
-
+      // 2. Kies periode (over zowel Grammatica als Woordjes)
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -1592,14 +1587,12 @@
           (v.jaren || []).forEach((j) => {
             if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
             (j.periodes || []).forEach((p) => {
-              if (state.dashOnderdeel === "Grammatica" && p.grammatica) periodeSet.add(p.naam);
-              if (state.dashOnderdeel === "Woordjes" && p.woordjes) periodeSet.add(p.naam);
+              if (p.grammatica || p.woordjes) periodeSet.add(p.naam);
             });
           });
         });
       }
       state.dashData.sessions.forEach((s) => {
-        if (s.onderdeel !== state.dashOnderdeel) return;
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
         if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
         if (s.periode && s.periode !== "-") periodeSet.add(s.periode);
@@ -1608,7 +1601,7 @@
       const periodesList = Array.from(periodeSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
 
       dashPeriodeRow.classList.remove("hidden");
-      dashPeriodeLabel.textContent = targetYearNum ? `3. Kies periode (Leerjaar ${targetYearNum})` : "3. Kies periode";
+      dashPeriodeLabel.textContent = targetYearNum ? `2. Kies periode (Leerjaar ${targetYearNum})` : "2. Kies periode";
       dashPeriodePills.innerHTML = "";
       state.dashPeriodTopicSet = new Set();
 
@@ -1616,82 +1609,132 @@
         state.dashPeriode = null;
         state.dashOnderwerp = null;
         dashPeriodePills.innerHTML = `<span class="filter-hint">Nog geen periodes gevonden voor deze selectie.</span>`;
+        dashOnderdeelRow.classList.add("hidden");
         dashOnderwerpRow.classList.add("hidden");
-      } else {
-        if (!state.dashPeriode || !periodesList.includes(state.dashPeriode)) {
-          state.dashPeriode = periodesList[0];
-        }
+        dashRichtingRow.classList.add("hidden");
+        renderDashboardSummary(targetYearNum);
+        return;
+      }
 
-        periodesList.forEach((per) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = `pill-btn ${state.dashPeriode === per ? "active" : ""}`;
-          btn.textContent = per;
-          btn.addEventListener("click", () => {
-            state.dashPeriode = per;
-            state.dashOnderwerp = null;
-            renderDashboardFilters();
-          });
-          dashPeriodePills.appendChild(btn);
+      if (!state.dashPeriode || !periodesList.includes(state.dashPeriode)) {
+        state.dashPeriode = periodesList[0];
+      }
+
+      periodesList.forEach((per) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `pill-btn ${state.dashPeriode === per ? "active" : ""}`;
+        btn.textContent = per;
+        btn.addEventListener("click", () => {
+          state.dashPeriode = per;
+          state.dashOnderwerp = null;
+          renderDashboardFilters();
         });
+        dashPeriodePills.appendChild(btn);
+      });
 
-        const prefix = state.dashOnderdeel === "Woordjes" ? "4. Kies hoofdstuk" : "4. Kies onderwerp";
-        dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
-        dashOnderwerpRow.classList.remove("hidden");
-        dashOnderwerpPills.innerHTML = "";
-
-        const ondSet = new Set();
-        if (state.dashData.menu && state.dashData.menu.vakken) {
-          state.dashData.menu.vakken.forEach((v) => {
-            if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
-            (v.jaren || []).forEach((j) => {
-              if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
-              (j.periodes || []).forEach((p) => {
-                if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
-                if (state.dashOnderdeel === "Grammatica" && p.grammatica) {
-                  (p.grammatica.onderwerpen || []).forEach((o) => {
-                    ondSet.add(o.naam);
-                    state.dashPeriodTopicSet.add(o.naam.toLowerCase());
-                  });
-                }
-                if (state.dashOnderdeel === "Woordjes" && p.woordjes) {
-                  (p.woordjes.hoofdstukken || []).forEach((h) => {
-                    ondSet.add(h.naam);
-                    state.dashPeriodTopicSet.add(h.naam.toLowerCase());
-                  });
-                }
-              });
+      // 3. Kies onderdeel (alleen beschikbare onderdelen in deze periode)
+      const beschikbaarOnderdelen = new Set();
+      if (state.dashData.menu && state.dashData.menu.vakken) {
+        state.dashData.menu.vakken.forEach((v) => {
+          if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
+          (v.jaren || []).forEach((j) => {
+            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
+            (j.periodes || []).forEach((p) => {
+              if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+              if (p.grammatica) beschikbaarOnderdelen.add("Grammatica");
+              if (p.woordjes) beschikbaarOnderdelen.add("Woordjes");
             });
           });
+        });
+      }
+      state.dashData.sessions.forEach((s) => {
+        if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
+        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
+        if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+        if (s.onderdeel === "Grammatica" || s.onderdeel === "Woordjes") {
+          beschikbaarOnderdelen.add(s.onderdeel);
         }
-        state.dashData.sessions.forEach((s) => {
-          if (s.onderdeel !== state.dashOnderdeel) return;
-          if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
-          if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
-          if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
-          splitTopics(s.onderwerpen).forEach((t) => {
-            ondSet.add(t);
-            state.dashPeriodTopicSet.add(t.toLowerCase());
+      });
+
+      const onderdelen = ["Grammatica", "Woordjes"].filter((o) => beschikbaarOnderdelen.has(o));
+      if (onderdelen.length === 0) onderdelen.push("Grammatica", "Woordjes");
+
+      dashOnderdeelRow.classList.remove("hidden");
+      if (!state.dashOnderdeel || !onderdelen.includes(state.dashOnderdeel)) {
+        state.dashOnderdeel = onderdelen[0];
+      }
+      dashOnderdeelPills.innerHTML = "";
+      onderdelen.forEach((ond) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `pill-btn ${state.dashOnderdeel === ond ? "active" : ""}`;
+        btn.textContent = ond;
+        btn.addEventListener("click", () => {
+          state.dashOnderdeel = ond;
+          state.dashOnderwerp = null;
+          renderDashboardFilters();
+        });
+        dashOnderdeelPills.appendChild(btn);
+      });
+
+      // 4. Zoom in op onderwerp / hoofdstuk
+      const prefix = state.dashOnderdeel === "Woordjes" ? "4. Kies hoofdstuk" : "4. Kies onderwerp";
+      dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
+      dashOnderwerpRow.classList.remove("hidden");
+      dashOnderwerpPills.innerHTML = "";
+
+      const ondSet = new Set();
+      if (state.dashData.menu && state.dashData.menu.vakken) {
+        state.dashData.menu.vakken.forEach((v) => {
+          if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
+          (v.jaren || []).forEach((j) => {
+            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
+            (j.periodes || []).forEach((p) => {
+              if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+              if (state.dashOnderdeel === "Grammatica" && p.grammatica) {
+                (p.grammatica.onderwerpen || []).forEach((o) => {
+                  ondSet.add(o.naam);
+                  state.dashPeriodTopicSet.add(o.naam.toLowerCase());
+                });
+              }
+              if (state.dashOnderdeel === "Woordjes" && p.woordjes) {
+                (p.woordjes.hoofdstukken || []).forEach((h) => {
+                  ondSet.add(h.naam);
+                  state.dashPeriodTopicSet.add(h.naam.toLowerCase());
+                });
+              }
+            });
           });
         });
+      }
+      state.dashData.sessions.forEach((s) => {
+        if (s.onderdeel !== state.dashOnderdeel) return;
+        if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
+        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
+        if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
+        splitTopics(s.onderwerpen).forEach((t) => {
+          ondSet.add(t);
+          state.dashPeriodTopicSet.add(t.toLowerCase());
+        });
+      });
 
-        const onderwerpen = Array.from(ondSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
-        if (onderwerpen.length === 0) {
-          state.dashOnderwerp = null;
-          dashOnderwerpPills.innerHTML = `<span class="filter-hint">Nog geen ${state.dashOnderdeel === "Woordjes" ? "hoofdstukken" : "onderwerpen"} in deze periode.</span>`;
-        } else {
-          if (!state.dashOnderwerp || !onderwerpen.includes(state.dashOnderwerp)) {
-            state.dashOnderwerp = onderwerpen[0];
-          }
-          onderwerpen.forEach((ond) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = `pill-btn ${state.dashOnderwerp === ond ? "active" : ""}`;
-            btn.textContent = ond;
-            btn.addEventListener("click", () => { state.dashOnderwerp = ond; renderDashboardFilters(); });
-            dashOnderwerpPills.appendChild(btn);
-          });
+      const onderwerpen = Array.from(ondSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+      if (onderwerpen.length === 0) {
+        state.dashOnderwerp = null;
+        dashOnderwerpPills.innerHTML = `<span class="filter-hint">Nog geen ${state.dashOnderdeel === "Woordjes" ? "hoofdstukken" : "onderwerpen"} in deze periode.</span>`;
+      } else {
+        if (!state.dashOnderwerp || !onderwerpen.includes(state.dashOnderwerp)) {
+          state.dashOnderwerp = onderwerpen[0];
         }
+        onderwerpen.forEach((ond) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pill-btn ${state.dashOnderwerp === ond ? "active" : ""}`;
+          btn.textContent = ond;
+          btn.addEventListener("click", () => { state.dashOnderwerp = ond; renderDashboardFilters(); });
+          dashOnderwerpPills.appendChild(btn);
+        });
       }
 
       // 4b. Richting-keuze bij Woordjes (onder 4. Kies hoofdstuk)
@@ -1734,7 +1777,7 @@
       renderDashboardSummary(targetYearNum);
     }
 
-    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum) {
+    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentStatusByCode) {
       if (!state.dashPeriode || !state.dashOnderwerp) return false;
       if (!studentCodesInClass.has(ses.code)) return false;
       if (ses.onderdeel !== state.dashOnderdeel) return false;
@@ -1744,9 +1787,10 @@
       if (state.dashVak !== "ALLE" && ses.vak.toLowerCase() !== state.dashVak.toLowerCase()) return false;
       if (targetYearNum && extractYearNum(ses.jaar) !== targetYearNum) return false;
 
-      if (state.dashTijdFilter !== "all" && ses.status !== "bezig") {
+      if (state.dashTijdFilter !== "all") {
+        const isLiveNow = ses.status === "bezig" && studentStatusByCode[ses.code] === "online";
         const cutoffMs = getTimeFilterCutoffMs(state.dashTijdFilter);
-        if (ses.timestampMs < cutoffMs) return false;
+        if (!isLiveNow && ses.timestampMs < cutoffMs) return false;
       }
 
       const topics = splitTopics(ses.onderwerpen).map((t) => t.toLowerCase());
@@ -1757,33 +1801,58 @@
       dashSummarySection.classList.remove("hidden");
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
+      const studentStatusByCode = {};
+      classStudents.forEach((st) => { studentStatusByCode[st.code] = st.status; });
 
-      const allMatching = state.dashData.sessions.filter((ses) => matchesDashboardFilter(ses, studentCodesInClass, targetYearNum));
+      const allMatching = state.dashData.sessions.filter((ses) =>
+        matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentStatusByCode)
+      );
       const matchingSessions = allMatching.filter((ses) => ses.status !== "bezig");
-      const liveMatching = allMatching.filter((ses) => ses.status === "bezig");
+      const unfinishedMatching = allMatching.filter((ses) => ses.status === "bezig");
 
       const sessionsByStudent = {};
-      const liveByStudent = {};
+      const unfinishedByStudent = {};
       classStudents.forEach((st) => {
         sessionsByStudent[st.code] = [];
-        liveByStudent[st.code] = [];
+        unfinishedByStudent[st.code] = [];
       });
       matchingSessions.forEach((ses) => {
         if (!sessionsByStudent[ses.code]) sessionsByStudent[ses.code] = [];
         sessionsByStudent[ses.code].push(ses);
       });
-      liveMatching.forEach((ses) => {
-        if (!liveByStudent[ses.code]) liveByStudent[ses.code] = [];
-        liveByStudent[ses.code].push(ses);
+      unfinishedMatching.forEach((ses) => {
+        if (!unfinishedByStudent[ses.code]) unfinishedByStudent[ses.code] = [];
+        unfinishedByStudent[ses.code].push(ses);
       });
       Object.values(sessionsByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
-      Object.values(liveByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
+      Object.values(unfinishedByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
+
+      // Bepaal per leerling of er een relevante live of niet-afgemaakte sessie is (nieuwer dan laatst afgeronde)
+      const latestBezigByStudent = {};
+      let liveNowCount = 0;
+      let abandonedCount = 0;
+      classStudents.forEach((st) => {
+        const finList = sessionsByStudent[st.code] || [];
+        const unfList = unfinishedByStudent[st.code] || [];
+        if (unfList.length === 0) return;
+        const newestUnf = unfList[unfList.length - 1];
+        const lastFinMs = finList.length > 0 ? finList[finList.length - 1].timestampMs : 0;
+        if (finList.length === 0 || newestUnf.timestampMs > lastFinMs) {
+          const isLiveNow = st.status === "online";
+          latestBezigByStudent[st.code] = { session: newestUnf, isLiveNow };
+          if (isLiveNow) liveNowCount += 1;
+          else abandonedCount += 1;
+        }
+      });
 
       const studentsDoneCount = classStudents.filter((st) => (sessionsByStudent[st.code] || []).length > 0).length;
       kpiMade.textContent = `${studentsDoneCount} / ${classStudents.length}`;
       const donePct = classStudents.length > 0 ? Math.round((studentsDoneCount / classStudents.length) * 100) : 0;
-      const liveSubPart = liveMatching.length > 0 ? ` • 🟢 ${liveMatching.length} live bezig` : "";
-      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgeronde rondes${liveSubPart})`;
+      const extraParts = [];
+      if (liveNowCount > 0) extraParts.push(`🟢 ${liveNowCount} live`);
+      if (abandonedCount > 0) extraParts.push(`⏸️ ${abandonedCount} niet afgemaakt`);
+      const extraText = extraParts.length > 0 ? ` • ${extraParts.join(" • ")}` : "";
+      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgerond${extraText})`;
 
       const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
       if (allScores.length > 0) {
@@ -1792,7 +1861,7 @@
         kpiScoreSub.textContent = `${Math.round(avgPct)}% gemiddeld goed in 1x`;
       } else {
         kpiScore.textContent = "-";
-        kpiScoreSub.textContent = liveMatching.length > 0 ? `${liveMatching.length} leerling(en) nu live bezig` : "Nog geen afgeronde rondes";
+        kpiScoreSub.textContent = liveNowCount > 0 ? `${liveNowCount} leerling(en) nu live bezig` : "Nog geen afgeronde rondes";
       }
 
       const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
@@ -1808,8 +1877,8 @@
         renderStepsChart(matchingSessions);
       }
 
-      renderAttentionCard(classStudents, sessionsByStudent, liveByStudent);
-      renderStudentTable(classStudents, sessionsByStudent, liveByStudent);
+      renderAttentionCard(classStudents, sessionsByStudent, latestBezigByStudent);
+      renderStudentTable(classStudents, sessionsByStudent, latestBezigByStudent);
     }
 
     function renderStepsChart(sessions) {
@@ -1874,7 +1943,6 @@
         })
         .join("");
 
-      // Mobiel-vriendelijk: tik/klik op een balkje opent/sluit het namenlijstje
       dashLeftPanelBody.querySelectorAll(".bar-item.interactive").forEach((bar) => {
         bar.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -1909,16 +1977,18 @@
       `).join("");
     }
 
-    function renderAttentionCard(classStudents, sessionsByStudent, liveByStudent) {
+    function renderAttentionCard(classStudents, sessionsByStudent, latestBezigByStudent) {
       const lowScoreItems = [];
       const highLeaveItems = [];
       const missingStudents = [];
 
       classStudents.forEach((st) => {
         const list = sessionsByStudent[st.code] || [];
-        const liveList = (liveByStudent && liveByStudent[st.code]) || [];
+        const bezigInfo = latestBezigByStudent[st.code];
         if (list.length === 0) {
-          if (liveList.length === 0) missingStudents.push(st);
+          if (!bezigInfo || !bezigInfo.isLiveNow) {
+            missingStudents.push({ st, bezigInfo });
+          }
           return;
         }
 
@@ -1961,7 +2031,10 @@
 
       if (state.dashOnderwerp && missingStudents.length > 0) {
         const links = missingStudents
-          .map((st) => `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>`)
+          .map(({ st, bezigInfo }) => {
+            const extra = bezigInfo ? ` <span class="dash-meta">(⏸️ ${escapeHtml(bezigInfo.session.score || "0/?")})</span>` : "";
+            return `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>${extra}`;
+          })
           .join(", ");
         html += `
           <div class="attention-missing-box">
@@ -1989,28 +2062,77 @@
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
+    dashSortSelect.addEventListener("change", (e) => {
+      state.dashSort = e.target.value;
+      renderDashboardSummary(extractYearNum(state.dashKlas));
+    });
+
     dashSearchInput.addEventListener("input", (e) => {
       state.dashSearch = e.target.value.trim().toLowerCase();
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
-    function renderStudentTable(students, sessionsByStudent, liveByStudent) {
-      const rowsHtml = [];
+    function renderStudentTable(students, sessionsByStudent, latestBezigByStudent) {
+      const prepared = [];
+
       students.forEach((st) => {
         if (state.dashSearch && !st.naam.toLowerCase().includes(state.dashSearch)) return;
         const list = sessionsByStudent[st.code] || [];
-        const liveList = (liveByStudent && liveByStudent[st.code]) || [];
-        const latestLive = liveList.length > 0 ? liveList[liveList.length - 1] : null;
+        const bezigInfo = latestBezigByStudent[st.code] || null;
         const pogingen = list.length;
 
         const firstSc = pogingen > 0 ? parseScore(list[0].score) : null;
         const lastSc = pogingen > 0 ? parseScore(list[pogingen - 1].score) : null;
         const firstLeaves = pogingen > 0 ? Number(list[0].weggeklikt) || 0 : 0;
         const lastLeaves = pogingen > 0 ? Number(list[pogingen - 1].weggeklikt) || 0 : 0;
+        const sortLeaves = pogingen > 0 ? lastLeaves : bezigInfo ? Number(bezigInfo.session.weggeklikt) || 0 : 0;
+        const lastFinishedMs = pogingen > 0 ? list[pogingen - 1].timestampMs : 0;
 
-        if (state.dashTableFilter === "missing" && (pogingen > 0 || latestLive)) return;
+        if (state.dashTableFilter === "missing" && (pogingen > 0 || (bezigInfo && bezigInfo.isLiveNow))) return;
         if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct <= 60) || lastLeaves >= 3)) return;
 
+        prepared.push({
+          st,
+          list,
+          bezigInfo,
+          pogingen,
+          firstSc,
+          lastSc,
+          firstLeaves,
+          lastLeaves,
+          sortLeaves,
+          lastFinishedMs
+        });
+      });
+
+      // Sorteren volgens keuze in dropdown
+      prepared.sort((a, b) => {
+        if (state.dashSort === "score-asc") {
+          const aHas = Boolean(a.lastSc);
+          const bHas = Boolean(b.lastSc);
+          if (aHas !== bHas) return aHas ? -1 : 1;
+          if (aHas && bHas && a.lastSc.pct !== b.lastSc.pct) return a.lastSc.pct - b.lastSc.pct;
+          return a.st.naam.localeCompare(b.st.naam, "nl");
+        }
+        if (state.dashSort === "score-desc") {
+          const aHas = Boolean(a.lastSc);
+          const bHas = Boolean(b.lastSc);
+          if (aHas !== bHas) return aHas ? -1 : 1;
+          if (aHas && bHas && b.lastSc.pct !== a.lastSc.pct) return b.lastSc.pct - a.lastSc.pct;
+          return a.st.naam.localeCompare(b.st.naam, "nl");
+        }
+        if (state.dashSort === "leaves-desc") {
+          if (b.sortLeaves !== a.sortLeaves) return b.sortLeaves - a.sortLeaves;
+          return a.st.naam.localeCompare(b.st.naam, "nl");
+        }
+        if (state.dashSort === "last-desc") {
+          if (b.lastFinishedMs !== a.lastFinishedMs) return b.lastFinishedMs - a.lastFinishedMs;
+          return a.st.naam.localeCompare(b.st.naam, "nl");
+        }
+        return a.st.naam.localeCompare(b.st.naam, "nl");
+      });
+
+      const rowsHtml = prepared.map(({ st, list, bezigInfo, pogingen, firstSc, lastSc, firstLeaves, lastLeaves }) => {
         const dotClass = st.status === "online" ? "dot-online" : st.status === "today" ? "dot-today" : "dot-offline";
         const statusText = st.status === "online" ? "Nu actief" : st.status === "today" ? "Vandaag" : st.laatstActief;
         const bezigHtml = st.status === "online" && st.bezigMet
@@ -2027,16 +2149,20 @@
         } else if (pogingen >= 2 && firstSc && lastSc) {
           scoreCell = `<span class="badge badge-neutral">${escapeHtml(firstSc.raw)}</span> &rarr; <span class="badge ${scoreBadgeClass(lastSc.pct)}">${escapeHtml(lastSc.raw)}</span>`;
         }
-        if (latestLive) {
-          const liveBadge = `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(latestLive.score || "0/?")}</span>`;
-          scoreCell = pogingen > 0 ? `${scoreCell}<div style="margin-top:4px;">${liveBadge}</div>` : liveBadge;
+
+        if (bezigInfo) {
+          const s = bezigInfo.session;
+          const bezigBadge = bezigInfo.isLiveNow
+            ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(s.score || "0/?")}</span>`
+            : `<span class="badge badge-mid">⏸️ Niet afgemaakt: ${escapeHtml(s.score || "0/?")}</span>`;
+          scoreCell = pogingen > 0 ? `${scoreCell}<div style="margin-top:4px;">${bezigBadge}</div>` : bezigBadge;
         }
 
         const durations = list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
         const timeCell = durations.length > 0
           ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length))
-          : latestLive
-          ? escapeHtml(latestLive.tijdsduur || "0 sec (live)")
+          : bezigInfo
+          ? `${escapeHtml(bezigInfo.session.tijdsduur || "0 sec")} (${bezigInfo.isLiveNow ? "live" : "gestopt"})`
           : "—";
 
         let leaveCell = "—";
@@ -2049,17 +2175,17 @@
             const lastBadgeCls = lastLeaves >= 3 ? "badge-low" : lastLeaves === 0 ? "badge-good" : "badge-neutral";
             leaveCell = `${firstLeaves}&times; &rarr; <span class="badge ${lastBadgeCls}">${lastLeaves}&times;</span>`;
           }
-        } else if (latestLive) {
-          const lLeaves = Number(latestLive.weggeklikt) || 0;
+        } else if (bezigInfo) {
+          const lLeaves = Number(bezigInfo.session.weggeklikt) || 0;
           leaveCell = lLeaves >= 3 ? `<span class="badge badge-low">${lLeaves}&times;</span>` : `${lLeaves}&times;`;
         }
 
         let lastDetailHtml = "—";
-        const refSes = latestLive || (pogingen > 0 ? list[pogingen - 1] : null);
+        const refSes = bezigInfo ? bezigInfo.session : pogingen > 0 ? list[pogingen - 1] : null;
         if (refSes) {
           if (state.dashOnderdeel === "Woordjes") {
-            const mistakes = parseQuestionMistakes(refSes.vragenFout).map((m) => m.split("->")[0].trim());
-            lastDetailHtml = mistakes.length > 0 ? mistakes.map(escapeHtml).join(", ") : "Geen fouten";
+            const mistakes = parseQuestionMistakes(refSes.vragenFout);
+            lastDetailHtml = mistakes.length > 0 ? mistakes.map(formatMistakeHtml).join("<br>") : "Geen fouten";
           } else {
             const parsed = parseStepErrors(refSes.stappenFout);
             if (parsed.length > 0) {
@@ -2071,12 +2197,23 @@
               });
               lastDetailHtml = Object.values(grouped).map((g) => `${escapeHtml(g.label)} (${g.count}&times;)`).join("<br>");
             } else {
-              lastDetailHtml = "Geen fouten";
+              const refSc = parseScore(refSes.score);
+              const vraagFoutenCount = parseQuestionMistakes(refSes.vragenFout).length;
+              const opgelostAantal =
+                refSes.status !== "bezig" && refSc && refSc.good < refSc.total
+                  ? refSc.total - refSc.good
+                  : vraagFoutenCount;
+
+              if (opgelostAantal > 0) {
+                lastDetailHtml = `<span style="color:var(--primary); font-weight:600;">Met stappen opgelost (${opgelostAantal}&times;)</span>`;
+              } else {
+                lastDetailHtml = "Geen fouten";
+              }
             }
           }
         }
 
-        rowsHtml.push(`
+        return `
           <tr>
             <td>
               <button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>
@@ -2087,13 +2224,13 @@
               ${bezigHtml}
             </td>
             <td>${lastFinishedCell}</td>
-            <td>${pogingen}&times;${latestLive ? ' <span class="dash-meta">(+live)</span>' : ""}</td>
+            <td>${pogingen}&times;${bezigInfo ? (bezigInfo.isLiveNow ? ' <span class="dash-meta">(+live)</span>' : ' <span class="dash-meta">(+gestopt)</span>') : ""}</td>
             <td>${scoreCell}</td>
             <td>${escapeHtml(timeCell)}</td>
             <td>${leaveCell}</td>
-            <td style="max-width:240px; font-size:0.82rem; color:var(--text-muted); line-height:1.45">${lastDetailHtml}</td>
+            <td style="max-width:270px; font-size:0.82rem; color:var(--text-muted); line-height:1.45">${lastDetailHtml}</td>
           </tr>
-        `);
+        `;
       });
 
       dashStudentTableBody.innerHTML = rowsHtml.length > 0 ? rowsHtml.join("") : `<tr><td colspan="8" class="empty-note">Geen leerlingen gevonden met dit filter.</td></tr>`;
@@ -2128,6 +2265,8 @@
 
       const allStudentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
       const studentSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
+      const bezigSessions = allStudentSessions.filter((ses) => ses.status === "bezig");
+      const newestBezigId = bezigSessions.length > 0 ? bezigSessions[bezigSessions.length - 1].id : null;
 
       const dotHtml = st.status === "online"
         ? `<span class="status-dot dot-online"></span>Nu actief${st.bezigMet ? " (" + escapeHtml(st.bezigMet) + ")" : ""}`
@@ -2181,6 +2320,7 @@
           });
           const topStep = Object.values(stepCounts).sort((a, b) => b.count - a.count)[0];
           if (topStep) topIssueText = `${topStep.label} (${topStep.count}×)`;
+          else if (lastSc && lastSc.good < lastSc.total) topIssueText = `Met stappen opgelost (${lastSc.total - lastSc.good}×)`;
         }
 
         return `
@@ -2204,10 +2344,13 @@
 
       detailSessionsList.innerHTML = newestFirst.length > 0
         ? newestFirst.map((ses) => {
-            const isLive = ses.status === "bezig";
+            const isBezig = ses.status === "bezig";
+            const isLiveNow = isBezig && st.status === "online" && ses.id === newestBezigId;
             const sc = parseScore(ses.score);
-            const scoreBadge = isLive
+            const scoreBadge = isLiveNow
               ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
+              : isBezig
+              ? `<span class="badge badge-mid">⏸️ Niet afgemaakt: ${escapeHtml(ses.score || "0/?")}</span>`
               : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>`;
 
             const onderdeelDisplay = getOnderdeelDisplayLabel(ses);
@@ -2219,15 +2362,23 @@
               stappenRaw.toLowerCase() !== "geen fouten"
                 ? stappenRaw.split(";").map((s) => s.trim()).filter(Boolean)
                 : [];
-            const stappenHtml =
-              stappenItems.length > 1
-                ? `<ul class="mistake-list">${stappenItems.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
-                : ` ${escapeHtml(stappenRaw || "Geen")}`;
+            let stappenHtml = ` ${escapeHtml(stappenRaw || "Geen")}`;
+            if (stappenItems.length > 1) {
+              stappenHtml = `<ul class="mistake-list">${stappenItems.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`;
+            } else if (stappenItems.length === 0 && ses.onderdeel === "Grammatica") {
+              const opgelostAantal =
+                !isBezig && sc && sc.good < sc.total
+                  ? sc.total - sc.good
+                  : parseQuestionMistakes(ses.vragenFout).length;
+              if (opgelostAantal > 0) {
+                stappenHtml = ` <span style="color:var(--primary); font-weight:600;">Met stappen opgelost (${opgelostAantal}&times;)</span>`;
+              }
+            }
 
             const mistakes = parseQuestionMistakes(ses.vragenFout);
             const mistakesHtml =
               mistakes.length > 0
-                ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>`
+                ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${formatMistakeHtml(m)}</li>`).join("")}</ul>`
                 : " Geen";
 
             return `
@@ -2236,7 +2387,7 @@
                   <strong>${escapeHtml(onderdeelDisplay)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
                   <div>
                     ${scoreBadge}
-                    <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}</span>
+                    <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}${isLiveNow ? " (live)" : isBezig ? " (gestopt)" : ""}</span>
                     <span class="badge ${Number(ses.weggeklikt) >= 3 ? "badge-low" : "badge-neutral"}">Weggeklikt: ${escapeHtml(ses.weggeklikt || "0")}&times;</span>
                   </div>
                 </div>
