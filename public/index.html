@@ -421,18 +421,16 @@
           <div class="panel-card">
             <div class="panel-title">
               <span>Leerlingenoverzicht</span>
-              <span class="dash-meta">🟢 Nu actief (&le;3m) &nbsp;|&nbsp; 🟡 Vandaag &nbsp;|&nbsp; ⚪ Eerder</span>
-            </div>
-
-            <div class="table-toolbar">
-              <div id="dashTableFilterPills" class="pill-group"></div>
-              <select id="dashSortSelect" class="sort-select" aria-label="Sorteer leerlingenlijst">
-                <option value="name-asc" selected>Sorteer: Naam (A-Z)</option>
-                <option value="score-asc">Sorteer: Laagste score eerst</option>
-                <option value="score-desc">Sorteer: Hoogste score eerst</option>
-                <option value="leaves-desc">Sorteer: Vaakst weggeklikt</option>
-                <option value="last-desc">Sorteer: Laatst afgerond</option>
-              </select>
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span class="dash-meta" style="font-weight:500;">🟢 Nu actief (&le;3m) &nbsp;|&nbsp; 🟡 Vandaag &nbsp;|&nbsp; ⚪ Eerder</span>
+                <select id="dashSortSelect" class="sort-select" aria-label="Sorteer leerlingenlijst">
+                  <option value="name-asc" selected>Sorteer: Naam (A-Z)</option>
+                  <option value="score-asc">Sorteer: Laagste score eerst</option>
+                  <option value="score-desc">Sorteer: Hoogste score eerst</option>
+                  <option value="leaves-desc">Sorteer: Vaakst weggeklikt</option>
+                  <option value="last-desc">Sorteer: Laatst afgerond</option>
+                </select>
+              </div>
             </div>
 
             <div class="table-wrap">
@@ -558,7 +556,6 @@
       dashRichting: "DOEL-NL",
       dashTijdFilter: "all",
       dashPeriodTopicSet: new Set(),
-      dashTableFilter: "all",
       dashSort: "name-asc",
       currentDetailCode: null,
       detailFilter: "all",
@@ -655,7 +652,6 @@
     const dashLeftPanelTitle = document.getElementById("dashLeftPanelTitle");
     const dashLeftPanelBody = document.getElementById("dashLeftPanelBody");
     const dashAttentionList = document.getElementById("dashAttentionList");
-    const dashTableFilterPills = document.getElementById("dashTableFilterPills");
     const dashSortSelect = document.getElementById("dashSortSelect");
     const dashLastColHeader = document.getElementById("dashLastColHeader");
     const dashStudentTableBody = document.getElementById("dashStudentTableBody");
@@ -2052,20 +2048,13 @@
       });
     }
 
-    dashTableFilterPills.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-filter]");
-      if (!btn) return;
-      state.dashTableFilter = btn.dataset.filter;
-      renderDashboardSummary(extractYearNum(state.dashKlas));
-    });
-
     dashSortSelect.addEventListener("change", (e) => {
       state.dashSort = e.target.value;
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
     function renderStudentTable(students, sessionsByStudent, latestBezigByStudent) {
-      const enriched = students.map((st) => {
+      const prepared = students.map((st) => {
         const list = sessionsByStudent[st.code] || [];
         const bezigInfo = latestBezigByStudent[st.code] || null;
         const pogingen = list.length;
@@ -2087,46 +2076,9 @@
           firstLeaves,
           lastLeaves,
           sortLeaves,
-          lastFinishedMs,
-          matches: {
-            all: true,
-            live: Boolean(bezigInfo && bezigInfo.isLiveNow),
-            abandoned: Boolean(bezigInfo && !bezigInfo.isLiveNow),
-            missing: pogingen === 0 && (!bezigInfo || !bezigInfo.isLiveNow),
-            low: Boolean(lastSc && lastSc.pct <= 60),
-            leaves: lastLeaves >= 3
-          }
+          lastFinishedMs
         };
       });
-
-      // Filterknoppen met live aantallen
-      const counts = {
-        all: enriched.length,
-        live: enriched.filter((r) => r.matches.live).length,
-        abandoned: enriched.filter((r) => r.matches.abandoned).length,
-        missing: enriched.filter((r) => r.matches.missing).length,
-        low: enriched.filter((r) => r.matches.low).length,
-        leaves: enriched.filter((r) => r.matches.leaves).length
-      };
-
-      const filterDef = [
-        { key: "all", label: `Alle (${counts.all})`, count: counts.all },
-        { key: "live", label: `🟢 Nu bezig (${counts.live})`, count: counts.live },
-        { key: "abandoned", label: `⏸️ Niet afgemaakt (${counts.abandoned})`, count: counts.abandoned },
-        { key: "missing", label: `Nog niet gemaakt (${counts.missing})`, count: counts.missing },
-        { key: "low", label: `Score ≤ 6 (${counts.low})`, count: counts.low },
-        { key: "leaves", label: `Vaak weggeklikt (${counts.leaves})`, count: counts.leaves }
-      ];
-
-      dashTableFilterPills.innerHTML = filterDef
-        .map((f) => {
-          const isActive = state.dashTableFilter === f.key;
-          const emptyCls = f.count === 0 ? "pill-empty" : "";
-          return `<button class="pill-btn ${isActive ? "active" : ""} ${emptyCls}" data-filter="${f.key}" type="button">${f.label}</button>`;
-        })
-        .join("");
-
-      const prepared = enriched.filter((r) => r.matches[state.dashTableFilter] !== false);
 
       // Sorteren volgens keuze in dropdown
       prepared.sort((a, b) => {
@@ -2141,7 +2093,7 @@
           const aHas = Boolean(a.lastSc);
           const bHas = Boolean(b.lastSc);
           if (aHas !== bHas) return aHas ? -1 : 1;
-          if (aHas && bHas && b.lastSc.pct !== a.lastSc.pct) return b.lastSc.pct - a.lastSc.pct;
+          if (aHas && bHas && a.lastSc.pct !== b.lastSc.pct) return b.lastSc.pct - a.lastSc.pct;
           return a.st.naam.localeCompare(b.st.naam, "nl");
         }
         if (state.dashSort === "leaves-desc") {
@@ -2256,7 +2208,7 @@
         `;
       });
 
-      dashStudentTableBody.innerHTML = rowsHtml.length > 0 ? rowsHtml.join("") : `<tr><td colspan="8" class="empty-note">Geen leerlingen gevonden met dit filter.</td></tr>`;
+      dashStudentTableBody.innerHTML = rowsHtml.length > 0 ? rowsHtml.join("") : `<tr><td colspan="8" class="empty-note">Nog geen leerlingen in deze klas.</td></tr>`;
       dashStudentTableBody.querySelectorAll(".student-link").forEach((btn) => {
         btn.addEventListener("click", () => openStudentDetail(btn.dataset.code));
       });
