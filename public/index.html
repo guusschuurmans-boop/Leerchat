@@ -107,9 +107,10 @@
     .filter-row:last-child { margin-bottom: 0; }
     .filter-label { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px; }
     .pill-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .pill-btn { background: white; border: 1.5px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 0.88rem; font-weight: 600; cursor: pointer; color: var(--text); transition: all 0.15s; }
+    .pill-btn { background: white; border: 1.5px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 0.86rem; font-weight: 600; cursor: pointer; color: var(--text); transition: all 0.15s; }
     .pill-btn:hover { border-color: #5eead4; background: #f8fffe; }
     .pill-btn.active { background: var(--primary); border-color: var(--primary); color: white; }
+    .pill-btn.pill-empty:not(.active) { opacity: 0.55; }
     .filter-hint { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
     .time-filter-bar {
       display: flex;
@@ -178,11 +179,9 @@
     .attention-item:last-child { margin-bottom: 0; }
     .attention-missing-box { padding: 9px 11px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 0.84rem; margin-top: 10px; line-height: 1.55; }
     .table-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
-    .table-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .sort-select { padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.86rem; font-weight: 600; background: white; color: var(--text); outline: none; cursor: pointer; }
+    .table-toolbar .pill-btn { padding: 6px 12px; font-size: 0.83rem; }
+    .sort-select { padding: 7px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.84rem; font-weight: 600; background: white; color: var(--text); outline: none; cursor: pointer; }
     .sort-select:focus { border-color: var(--primary); }
-    .search-input { padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 0.88rem; outline: none; min-width: 195px; }
-    .search-input:focus { border-color: var(--primary); }
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.86rem; text-align: left; }
     th { background: #f8fafc; color: var(--text-muted); font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -426,21 +425,14 @@
             </div>
 
             <div class="table-toolbar">
-              <div id="dashTableFilterPills" class="pill-group">
-                <button class="pill-btn active" data-filter="all" type="button">Iedereen</button>
-                <button class="pill-btn" data-filter="missing" type="button">Nog niet gemaakt</button>
-                <button class="pill-btn" data-filter="attention" type="button">Opvallend (&le;6 of vaak weggeklikt)</button>
-              </div>
-              <div class="table-controls">
-                <select id="dashSortSelect" class="sort-select" aria-label="Sorteer leerlingenlijst">
-                  <option value="name-asc" selected>Sorteer: Naam (A-Z)</option>
-                  <option value="score-asc">Sorteer: Laagste score eerst</option>
-                  <option value="score-desc">Sorteer: Hoogste score eerst</option>
-                  <option value="leaves-desc">Sorteer: Vaakst weggeklikt</option>
-                  <option value="last-desc">Sorteer: Laatst afgerond</option>
-                </select>
-                <input id="dashSearchInput" class="search-input" type="text" placeholder="Zoek leerling op naam..." />
-              </div>
+              <div id="dashTableFilterPills" class="pill-group"></div>
+              <select id="dashSortSelect" class="sort-select" aria-label="Sorteer leerlingenlijst">
+                <option value="name-asc" selected>Sorteer: Naam (A-Z)</option>
+                <option value="score-asc">Sorteer: Laagste score eerst</option>
+                <option value="score-desc">Sorteer: Hoogste score eerst</option>
+                <option value="leaves-desc">Sorteer: Vaakst weggeklikt</option>
+                <option value="last-desc">Sorteer: Laatst afgerond</option>
+              </select>
             </div>
 
             <div class="table-wrap">
@@ -495,6 +487,10 @@
 
         <div class="panel-card">
           <div class="panel-title">Live, niet-afgemaakte &amp; afgeronde sessies</div>
+          <div class="table-toolbar">
+            <div id="detailSessionFilterPills" class="pill-group"></div>
+            <select id="detailPeriodSelect" class="sort-select hidden" aria-label="Filter op periode"></select>
+          </div>
           <div id="detailSessionsList"></div>
         </div>
       </div>
@@ -564,8 +560,11 @@
       dashPeriodTopicSet: new Set(),
       dashTableFilter: "all",
       dashSort: "name-asc",
-      dashSearch: "",
       currentDetailCode: null,
+      detailFilter: "all",
+      detailPeriod: "ALL",
+      detailStudentObj: null,
+      detailAllSessions: [],
       dashTimer: null,
       isDashFetching: false
     };
@@ -658,7 +657,6 @@
     const dashAttentionList = document.getElementById("dashAttentionList");
     const dashTableFilterPills = document.getElementById("dashTableFilterPills");
     const dashSortSelect = document.getElementById("dashSortSelect");
-    const dashSearchInput = document.getElementById("dashSearchInput");
     const dashLastColHeader = document.getElementById("dashLastColHeader");
     const dashStudentTableBody = document.getElementById("dashStudentTableBody");
 
@@ -666,6 +664,8 @@
     const detailStudentName = document.getElementById("detailStudentName");
     const detailStudentMeta = document.getElementById("detailStudentMeta");
     const detailTopicsBody = document.getElementById("detailTopicsBody");
+    const detailSessionFilterPills = document.getElementById("detailSessionFilterPills");
+    const detailPeriodSelect = document.getElementById("detailPeriodSelect");
     const detailSessionsList = document.getElementById("detailSessionsList");
 
     // Sluit eventueel geopende stap-tooltips als je ergens anders tikt/klikt
@@ -1827,7 +1827,6 @@
       Object.values(sessionsByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
       Object.values(unfinishedByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
 
-      // Bepaal per leerling of er een relevante live of niet-afgemaakte sessie is (nieuwer dan laatst afgeronde)
       const latestBezigByStudent = {};
       let liveNowCount = 0;
       let abandonedCount = 0;
@@ -2057,8 +2056,6 @@
       const btn = e.target.closest("button[data-filter]");
       if (!btn) return;
       state.dashTableFilter = btn.dataset.filter;
-      dashTableFilterPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
@@ -2067,16 +2064,8 @@
       renderDashboardSummary(extractYearNum(state.dashKlas));
     });
 
-    dashSearchInput.addEventListener("input", (e) => {
-      state.dashSearch = e.target.value.trim().toLowerCase();
-      renderDashboardSummary(extractYearNum(state.dashKlas));
-    });
-
     function renderStudentTable(students, sessionsByStudent, latestBezigByStudent) {
-      const prepared = [];
-
-      students.forEach((st) => {
-        if (state.dashSearch && !st.naam.toLowerCase().includes(state.dashSearch)) return;
+      const enriched = students.map((st) => {
         const list = sessionsByStudent[st.code] || [];
         const bezigInfo = latestBezigByStudent[st.code] || null;
         const pogingen = list.length;
@@ -2088,10 +2077,7 @@
         const sortLeaves = pogingen > 0 ? lastLeaves : bezigInfo ? Number(bezigInfo.session.weggeklikt) || 0 : 0;
         const lastFinishedMs = pogingen > 0 ? list[pogingen - 1].timestampMs : 0;
 
-        if (state.dashTableFilter === "missing" && (pogingen > 0 || (bezigInfo && bezigInfo.isLiveNow))) return;
-        if (state.dashTableFilter === "attention" && !((lastSc && lastSc.pct <= 60) || lastLeaves >= 3)) return;
-
-        prepared.push({
+        return {
           st,
           list,
           bezigInfo,
@@ -2101,9 +2087,46 @@
           firstLeaves,
           lastLeaves,
           sortLeaves,
-          lastFinishedMs
-        });
+          lastFinishedMs,
+          matches: {
+            all: true,
+            live: Boolean(bezigInfo && bezigInfo.isLiveNow),
+            abandoned: Boolean(bezigInfo && !bezigInfo.isLiveNow),
+            missing: pogingen === 0 && (!bezigInfo || !bezigInfo.isLiveNow),
+            low: Boolean(lastSc && lastSc.pct <= 60),
+            leaves: lastLeaves >= 3
+          }
+        };
       });
+
+      // Filterknoppen met live aantallen
+      const counts = {
+        all: enriched.length,
+        live: enriched.filter((r) => r.matches.live).length,
+        abandoned: enriched.filter((r) => r.matches.abandoned).length,
+        missing: enriched.filter((r) => r.matches.missing).length,
+        low: enriched.filter((r) => r.matches.low).length,
+        leaves: enriched.filter((r) => r.matches.leaves).length
+      };
+
+      const filterDef = [
+        { key: "all", label: `Alle (${counts.all})`, count: counts.all },
+        { key: "live", label: `🟢 Nu bezig (${counts.live})`, count: counts.live },
+        { key: "abandoned", label: `⏸️ Niet afgemaakt (${counts.abandoned})`, count: counts.abandoned },
+        { key: "missing", label: `Nog niet gemaakt (${counts.missing})`, count: counts.missing },
+        { key: "low", label: `Score ≤ 6 (${counts.low})`, count: counts.low },
+        { key: "leaves", label: `Vaak weggeklikt (${counts.leaves})`, count: counts.leaves }
+      ];
+
+      dashTableFilterPills.innerHTML = filterDef
+        .map((f) => {
+          const isActive = state.dashTableFilter === f.key;
+          const emptyCls = f.count === 0 ? "pill-empty" : "";
+          return `<button class="pill-btn ${isActive ? "active" : ""} ${emptyCls}" data-filter="${f.key}" type="button">${f.label}</button>`;
+        })
+        .join("");
+
+      const prepared = enriched.filter((r) => r.matches[state.dashTableFilter] !== false);
 
       // Sorteren volgens keuze in dropdown
       prepared.sort((a, b) => {
@@ -2244,6 +2267,18 @@
       renderDashboardFilters();
     });
 
+    detailSessionFilterPills.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-dfilter]");
+      if (!btn) return;
+      state.detailFilter = btn.dataset.dfilter;
+      renderDetailSessions();
+    });
+
+    detailPeriodSelect.addEventListener("change", (e) => {
+      state.detailPeriod = e.target.value;
+      renderDetailSessions();
+    });
+
     function getOnderdeelDisplayLabel(ses) {
       if (ses.onderdeel !== "Woordjes") return ses.onderdeel;
       if (ses.richting === "DOEL-NL") return `Woordjes (${ses.vak && ses.vak !== "-" ? ses.vak : "Doeltaal"} → NL)`;
@@ -2256,7 +2291,12 @@
       const st = state.dashData.students.find((s) => s.code === studentCode);
       if (!st) return;
 
-      state.currentDetailCode = studentCode;
+      if (state.currentDetailCode !== studentCode) {
+        state.currentDetailCode = studentCode;
+        state.detailFilter = "all";
+        state.detailPeriod = "ALL";
+      }
+
       hideAllViews();
       mainContainer.classList.add("wide");
       studentDetailView.classList.remove("hidden");
@@ -2265,8 +2305,9 @@
 
       const allStudentSessions = state.dashData.sessions.filter((ses) => ses.code === studentCode).sort((a, b) => a.timestampMs - b.timestampMs);
       const studentSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
-      const bezigSessions = allStudentSessions.filter((ses) => ses.status === "bezig");
-      const newestBezigId = bezigSessions.length > 0 ? bezigSessions[bezigSessions.length - 1].id : null;
+
+      state.detailStudentObj = st;
+      state.detailAllSessions = allStudentSessions;
 
       const dotHtml = st.status === "online"
         ? `<span class="status-dot dot-online"></span>Nu actief${st.bezigMet ? " (" + escapeHtml(st.bezigMet) + ")" : ""}`
@@ -2337,7 +2378,73 @@
 
       detailTopicsBody.innerHTML = topicRows.length > 0 ? topicRows.join("") : `<tr><td colspan="6" class="empty-note">Deze leerling heeft nog geen oefeningen afgerond.</td></tr>`;
 
-      const newestFirst = [...allStudentSessions].sort((a, b) => {
+      renderDetailSessions();
+    }
+
+    function renderDetailSessions() {
+      const st = state.detailStudentObj;
+      const allStudentSessions = state.detailAllSessions || [];
+      if (!st) return;
+
+      const bezigSessions = allStudentSessions.filter((ses) => ses.status === "bezig");
+      const newestBezigId = bezigSessions.length > 0 ? bezigSessions[bezigSessions.length - 1].id : null;
+
+      // Periode-keuzemenu (alleen tonen als leerling sessies in >1 periode heeft)
+      const periods = Array.from(
+        new Set(allStudentSessions.map((s) => s.periode).filter((p) => p && p !== "-"))
+      ).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+
+      if (periods.length > 1) {
+        detailPeriodSelect.classList.remove("hidden");
+        if (state.detailPeriod !== "ALL" && !periods.includes(state.detailPeriod)) {
+          state.detailPeriod = "ALL";
+        }
+        detailPeriodSelect.innerHTML = [
+          `<option value="ALL"${state.detailPeriod === "ALL" ? " selected" : ""}>Alle periodes</option>`,
+          ...periods.map((p) => `<option value="${escapeHtml(p)}"${state.detailPeriod === p ? " selected" : ""}>${escapeHtml(p)}</option>`)
+        ].join("");
+      } else {
+        detailPeriodSelect.classList.add("hidden");
+        state.detailPeriod = "ALL";
+      }
+
+      const periodFiltered = state.detailPeriod === "ALL"
+        ? allStudentSessions
+        : allStudentSessions.filter((s) => s.periode === state.detailPeriod);
+
+      const dCounts = {
+        all: periodFiltered.length,
+        grammatica: periodFiltered.filter((s) => s.onderdeel === "Grammatica").length,
+        woordjes: periodFiltered.filter((s) => s.onderdeel === "Woordjes").length,
+        unfinished: periodFiltered.filter((s) => s.status === "bezig").length
+      };
+
+      const dFilters = [
+        { key: "all", label: `Alles (${dCounts.all})`, count: dCounts.all },
+        { key: "grammatica", label: `Grammatica (${dCounts.grammatica})`, count: dCounts.grammatica },
+        { key: "woordjes", label: `Woordjes (${dCounts.woordjes})`, count: dCounts.woordjes },
+        { key: "unfinished", label: `⏸️ Niet afgemaakt (${dCounts.unfinished})`, count: dCounts.unfinished }
+      ];
+
+      detailSessionFilterPills.innerHTML = dFilters
+        .map((f) => {
+          const isActive = state.detailFilter === f.key;
+          const emptyCls = f.count === 0 ? "pill-empty" : "";
+          return `<button class="pill-btn ${isActive ? "active" : ""} ${emptyCls}" data-dfilter="${f.key}" type="button">${f.label}</button>`;
+        })
+        .join("");
+
+      let visibleSessions = periodFiltered;
+      if (state.detailFilter === "grammatica") {
+        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Grammatica");
+      } else if (state.detailFilter === "woordjes") {
+        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Woordjes");
+      } else if (state.detailFilter === "unfinished") {
+        visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
+      }
+
+      // Altijd gesorteerd van nieuwste naar oudste
+      const newestFirst = [...visibleSessions].sort((a, b) => {
         if (a.status !== b.status) return a.status === "bezig" ? -1 : 1;
         return b.timestampMs - a.timestampMs;
       });
@@ -2397,7 +2504,7 @@
               </div>
             `;
           }).join("")
-        : `<div class="empty-note">Nog geen sessies opgeslagen.</div>`;
+        : `<div class="empty-note">${allStudentSessions.length === 0 ? "Nog geen sessies opgeslagen." : "Geen sessies gevonden voor dit filter."}</div>`;
     }
 
     function splitTopics(str) { return String(str || "").split(",").map((s) => s.trim()).filter((s) => s && s !== "-"); }
