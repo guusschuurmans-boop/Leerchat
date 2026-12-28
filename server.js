@@ -1229,13 +1229,15 @@ async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, 
     }
   }
 
-  const stapInstructie =
+ const stapInstructie =
     stapPoging === 1
       ? kanServerFeedbackZelfTonen
         ? `Poging 1 fout: zet "reactie":"" (server toont hint).`
         : `Poging 1 fout: zeg kort dat het niet klopt + geef hint${
             feedbackOpgelost.tekst ? ` (${feedbackOpgelost.tekst})` : " (1 korte hint)"
           }. Herhaal stapvraag niet.`
+      : volgendeStap
+      ? `Poging 2 fout: geef in "reactie" ALLEEN het antwoord op deze tussenstap + max 1 korte zin uitleg. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") en loop niet vooruit op de volgende stap.`
       : `Poging 2 fout: geef in "reactie" het juiste stap-antwoord + max 2 korte zinnen uitleg.`;
 
   const volgendeStapRegel = heeftVolgendeInstructie
