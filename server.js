@@ -2275,7 +2275,9 @@ app.post("/api/chat", async (req, res) => {
 
     if (isAlGoedEindantwoord) {
       const tokenDebug = logLokaalGeenTokens("Grammatica-stap-eindantwoord", eindCheckStatus);
-      const kwartjeReactie = `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`;
+     const kwartjeReactie = volgendeStapObj
+        ? `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`
+        : `${kiesReactie(REACTIES_GOED)} **${huidigItem.antwoord}** is helemaal goed!`;
       const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
       saveSession(state);
       return res.json({
@@ -2442,7 +2444,9 @@ app.post("/api/chat", async (req, res) => {
 
     if (aiRes.data.goed) {
       if (aiRes.data.eindantwoordAlGegeven) {
-        const kwartjeReactie = `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`;
+        const kwartjeReactie = volgendeStapObj
+          ? `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`
+          : `${kiesReactie(REACTIES_GOED)} **${huidigItem.antwoord}** is helemaal goed!`;
         const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
         saveSession(state);
         return res.json({
