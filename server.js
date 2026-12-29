@@ -882,10 +882,6 @@ function getStepPlanForOnderwerp(state, onderwerp) {
   };
 }
 
-function isDynamicStep(vraagTekst) {
-  return /\[[^\]]+\]|vraag\s+alleen:|vul\s+.*in\s+op\s+de\s+plek/i.test(String(vraagTekst || ""));
-}
-
 function cleanFallbackStepText(vraagTekst, laatsteAntwoord) {
   let tekst = String(vraagTekst || "").trim();
   const vraagAlleenMatch = tekst.match(/vraag\s+alleen:\s*(.+)$/i);
@@ -918,9 +914,6 @@ function vulPlaceholdersIn(tekst, state) {
     return full;
   });
 
-  if (/vraag\s+alleen:|vul\s+.*in\s+op\s+de\s+plek/i.test(resultaat)) {
-    heeftOnopgelost = true;
-  }
   return { tekst: resultaat.trim(), heeftOnopgelost };
 }
 
@@ -930,18 +923,6 @@ function registreerFoutInRonde1(state, item, leerlingAntwoord) {
   if (!bestaatAl) {
     state.fouteItems.push({ ...item, eersteFout: String(leerlingAntwoord || "").trim() });
   }
-}
-
-function voegPlaatjesToeUitFeedback(reactie, feedbackRaw) {
-  const tags = String(feedbackRaw || "").match(/\[PLAATJE:[^\]]+\]/gi) || [];
-  if (tags.length === 0) return reactie;
-  let result = String(reactie || "").trim();
-  for (const tag of tags) {
-    if (!result.toLowerCase().includes(tag.toLowerCase())) {
-      result += `\n\n${tag}`;
-    }
-  }
-  return result;
 }
 
 async function gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden) {
@@ -1025,6 +1006,25 @@ async function gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden) 
 
   const delen = [reactieVooraf, `${eindScore}\n${compliment}`].filter(Boolean);
   return { reply: delen.join("\n\n"), rondeAfgerond: true };
+}
+
+async function bouwVervolgNaStap(state, huidigItem, reactieVooraf, volgendeStapObj, fallbackSeconden) {
+  if (volgendeStapObj) {
+    state.huidigeStap += 1;
+    state.stapPoging = 1;
+    const nextOpgelost = vulPlaceholdersIn(volgendeStapObj.vraag, state);
+    state.huidigeStapTekst = !nextOpgelost.heeftOnopgelost
+      ? nextOpgelost.tekst
+      : cleanFallbackStepText(volgendeStapObj.vraag, state.stapWaarden[String(state.huidigeStap - 1)] || "");
+    saveSession(state);
+
+    const reply = `${reactieVooraf}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+    return { reply, rondeAfgerond: false };
+  }
+
+  const vervolg = await gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden);
+  saveSession(state);
+  return vervolg;
 }
 
 // ============================================================================
@@ -1138,7 +1138,7 @@ async function callVertexGeminiJSON(label, systemPrompt, userMessage, thinkingLe
         if (parsed && typeof parsed === "object") {
           return { ok: true, data: parsed, debug: debugInfo };
         }
-        return { ok: true, data: { goed: false, offTopic: false, reactie: text }, debug: debugInfo };
+        return { ok: true, data: { goed: false, offTopic: false, uitleg: text }, debug: debugInfo };
       }
     } catch (err) {
       console.error(`Vertex AI poging ${i + 1} (${stap.model}) mislukt:`, err.message);
@@ -1187,83 +1187,64 @@ JSON: {"goed":bool,"offTopic":bool} (offTopic=ALLEEN kletsen/schelden/vraag buit
   );
 }
 
-async function vraagAiGrammaticaEindantwoordEnUitleg(state, hoofdvraag, leerlingAntwoord, alleenUitleg = false) {
-  const stappenTekst = (state.stapAntwoorden || []).length > 0 ? state.stapAntwoorden.join(" | ") : "geen";
-  const userMsg = `Vraag: "${hoofdvraag.vraag}"\nStappen: ${stappenTekst}\nGoed: "${hoofdvraag.antwoord}"\nLeerling: "${leerlingAntwoord}"`;
+async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel antwoord op hoofdvraag (negeer hoofdletters, spaties en leestekens; wees STRENG op spelling en accenten; los woord, hele zin of weggelaten onderwerp zoals nosotros mag).
+JSON: {"goed":bool,"offTopic":bool}.
+offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).`;
 
-  if (alleenUitleg) {
-    const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Eindantwoord fout.
-Geef **${hoofdvraag.antwoord}** + max 2 korte zinnen uitleg wat misging.
-JSON: {"uitleg":str}`;
-    return callVertexGeminiJSON("Grammatica-eindantwoord-uitleg", systemPrompt, userMsg, "MINIMAL");
-  }
-
-  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel eindantwoord (negeer hoofdletters/spaties/leestekens; STRENG op spelling en accenten; los woord, hele zin of weggelaten onderwerp mag).
-JSON: {"goed":bool,"offTopic":bool,"uitleg":str}.
-offTopic=ALLEEN kletsen/andere vraag.
-goed=true of offTopic=true -> "uitleg":""
-goed=false -> in "uitleg": **${hoofdvraag.antwoord}** + max 2 korte zinnen waarom fout.`;
-
-  return callVertexGeminiJSON("Grammatica-eindantwoord-check+uitleg", systemPrompt, userMsg, "MINIMAL");
+  const userMsg = `Vraag: "${hoofdvraag.vraag}"\nGoed: "${hoofdvraag.antwoord}"\nLeerling: "${leerlingAntwoord}"`;
+  return callVertexGeminiJSON("Grammatica-hoofdvraag", systemPrompt, userMsg, "MINIMAL");
 }
 
-async function vraagAiGrammaticaStap(state, hoofdvraag, stap, stapPoging, plan, leerlingAntwoord, volgendeStap = null) {
-  const feedbackZonderPlaatje = String(stap.feedback || "")
-    .replace(/\[PLAATJE:[^\]]+\]/gi, "")
-    .trim();
-  const feedbackOpgelost = vulPlaceholdersIn(feedbackZonderPlaatje, state);
-  const kanServerFeedbackZelfTonen = Boolean(feedbackZonderPlaatje) && !feedbackOpgelost.heeftOnopgelost;
-
+async function vraagAiGrammaticaStapPoging1(state, hoofdvraag, stap, plan, leerlingAntwoord, isLaatsteStap) {
   const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
   const eerdereAntwoorden = (state.stapAntwoorden || []).length > 0
     ? state.stapAntwoorden.join(" | ")
     : "geen";
 
-  let heeftVolgendeInstructie = false;
-  let volgendeStapPromptTekst = "";
-  if (volgendeStap) {
-    const nextOpgelost = vulPlaceholdersIn(volgendeStap.vraag, state);
-    if (nextOpgelost.heeftOnopgelost) {
-      heeftVolgendeInstructie = true;
-      volgendeStapPromptTekst = volgendeStap.vraag;
-    }
-  }
+  const strengRegel = isLaatsteStap
+    ? `Beoordeel het antwoord op deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens, maar wees STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" allemaal goed).`;
 
- const stapInstructie =
-    stapPoging === 1
-      ? kanServerFeedbackZelfTonen
-        ? `Poging 1 fout: zet "reactie":"" (server toont hint).`
-        : `Poging 1 fout: zeg kort dat het niet klopt + geef hint${
-            feedbackOpgelost.tekst ? ` (${feedbackOpgelost.tekst})` : " (1 korte hint)"
-          }. Herhaal stapvraag niet.`
-      : volgendeStap
-      ? `Poging 2 fout: geef in "reactie" ALLEEN het antwoord op deze tussenstap + max 1 korte zin uitleg. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") en loop niet vooruit op de volgende stap.`
-      : `Poging 2 fout: geef in "reactie" het juiste stap-antwoord + max 2 korte zinnen uitleg.`;
-
-  const volgendeStapRegel = heeftVolgendeInstructie
-    ? `\n6. Als je doorgaat naar Stap ${volgendeStap.nummer} (goed=true OF poging 2 fout), zet kant-en-klare vraag in "volgendeStapVraag": "${volgendeStapPromptTekst}"`
-    : "";
-
-  const schema = heeftVolgendeInstructie
-    ? `{"goed":bool,"offTopic":bool,"eindantwoordAlGegeven":bool,"waarschuwing":str,"reactie":str,"volgendeStapVraag":str}`
-    : `{"goed":bool,"offTopic":bool,"eindantwoordAlGegeven":bool,"waarschuwing":str,"reactie":str}`;
-
-  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel alleen tussenstap (NL, vertaal niets extra).
-JSON: ${schema}.
-1. Stappen: negeer hoofdletters/streepjes/leestekens/kleine typfoutjes of missend accent ("E","e","-e" of "com-","com" goed). Bij klein typfoutje/missend accent: goed=true maar zet korte tip in "waarschuwing" (bijv. "Let op het accent: ..."), anders "waarschuwing":"".
-2. offTopic=true ALLEEN bij kletsen/ander vak ("reactie":"").
-3. Inhoudelijk goed -> goed=true, offTopic=false, "reactie":"" (tenzij punt 6).
-4. Volledig eindantwoord ("${hoofdvraag.antwoord}") gegeven -> zet eindantwoordAlGegeven=true ALLEEN als spelling en accenten 100% kloppen (streng!). Zo ja: goed=true, waarschuwing:"", reactie:"".
-5. Fout -> goed=false, offTopic=false, eindantwoordAlGegeven=false, waarschuwing:"". ${stapInstructie}${volgendeStapRegel}
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
+JSON: {"goed":bool,"offTopic":bool}.
+offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).
 ${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
 
   const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
 Eerdere stappen: ${eerdereAntwoorden}
 Stap ${stap.nummer}: "${huidigeStapTekst}"
-Poging: ${stapPoging}
 Antwoord: "${leerlingAntwoord}"`;
 
-  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-${stapPoging}`, systemPrompt, userMsg, "MINIMAL");
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-1`, systemPrompt, userMsg, "MINIMAL");
+}
+
+async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerlingAntwoord, isLaatsteStap) {
+  const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
+  const eerdereAntwoorden = (state.stapAntwoorden || []).length > 0
+    ? state.stapAntwoorden.join(" | ")
+    : "geen";
+
+  const strengRegel = isLaatsteStap
+    ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" goed).`;
+
+  const foutInstructie = isLaatsteStap
+    ? `Bij goed=false: zet "${hoofdvraag.antwoord}" in "stapAntwoord", en geef in "uitleg" het goede eindantwoord (**${hoofdvraag.antwoord}**) + max 1-2 korte zinnen uitleg.`
+    : `Bij goed=false: zet ALLEEN het korte goede antwoord op Stap ${stap.nummer} in "stapAntwoord", en geef in "uitleg" ALLEEN het goede antwoord op Stap ${stap.nummer} + max 1-2 korte zinnen uitleg. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") in "uitleg" of "stapAntwoord" en loop niet vooruit op volgende stappen.`;
+
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
+JSON: {"goed":bool,"offTopic":bool,"stapAntwoord":str,"uitleg":str}.
+offTopic=ALLEEN kletsen/ander vak (bij goed=true of offTopic=true: zet "stapAntwoord":"" en "uitleg":"").
+${foutInstructie}
+${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
+
+  const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
+Eerdere stappen: ${eerdereAntwoorden}
+Stap ${stap.nummer}: "${huidigeStapTekst}"
+Antwoord: "${leerlingAntwoord}"`;
+
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "MINIMAL");
 }
 
 // ============================================================================
@@ -1691,11 +1672,11 @@ app.post("/api/start-grammatica", async (req, res) => {
       .map((r) => {
         const stappen = [];
         for (let nr = 1; nr <= 8; nr++) {
-          const rawVraag = String(r[`stap_${nr}`] || "").trim();
-          const fb = String(r[`feedback_${nr}`] || "").trim();
+          const rawVraag = String(r[`stap_${nr}`] || "").replace(/\\n/g, "\n").trim();
+          const fb = String(r[`feedback_${nr}`] || "").replace(/\\n/g, "\n").trim();
           if (!rawVraag) continue;
 
-          const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/);
+          const labelMatch = rawVraag.match(/^\[([^\]]+)\]\s*(.+)$/s);
           if (labelMatch) {
             stappen.push({ nummer: nr, label: labelMatch[1].trim(), vraag: labelMatch[2].trim(), feedback: fb });
           } else {
@@ -1939,7 +1920,6 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      // Check eerst blijvende Supabase/RAM synoniemen-cache (0 tokens!)
       const cacheKey = buildSynoniemCacheKey(
         school,
         state.vak,
@@ -2088,6 +2068,9 @@ app.post("/api/chat", async (req, res) => {
       userMsg
     );
 
+    // ------------------------------------------------------------------------
+    // STAP 0: HOOFDVRAAG
+    // ------------------------------------------------------------------------
     if (state.huidigeStap === 0) {
       const check = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
         isGrammatica: true,
@@ -2095,17 +2078,57 @@ app.post("/api/chat", async (req, res) => {
       });
 
       let isStap0Goed = check.status === "EXACT";
-      let stap0Status = check.status;
+      let isStap0OffTopic = false;
+      let tokenDebug = null;
 
-      if (!isStap0Goed && check.status === "AI_NODIG") {
+      if (isStap0Goed) {
+        tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", "EXACT");
+      } else if (check.status === "FOUT_DIRECT") {
+        tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", "FOUT_DIRECT");
+      } else {
         const cached0 = await getCachedJudgment(school, gramCacheKey);
-        if (cached0 && cached0.goed) {
-          isStap0Goed = true;
-          stap0Status = "CACHE_GOED";
+        if (cached0 !== null) {
+          isStap0Goed = cached0.goed;
+          tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag-db-cache", isStap0Goed ? "CACHE_GOED" : "CACHE_FOUT");
+        } else {
+          const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+          if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+
+          const aiRes = await vraagAiGrammaticaHoofdvraag(state, huidigItem, userMsg);
+          if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+          tokenDebug = aiRes.debug;
+          isStap0OffTopic = Boolean(aiRes.data.offTopic);
+          isStap0Goed = !isStap0OffTopic && Boolean(aiRes.data.goed);
+
+          if (!isStap0OffTopic) {
+            await slaSynoniemOp(school, {
+              cacheKey: gramCacheKey,
+              onderdeel: "grammatica",
+              vak: state.vak,
+              jaar: state.jaar,
+              richting: "GRAM",
+              vraag: huidigItem.vraag,
+              verwachtAntwoord: huidigItem.antwoord,
+              leerlingAntwoord: userMsg,
+              goed: isStap0Goed
+            });
+          }
         }
       }
 
-      const tokenDebug = logLokaalGeenTokens("Grammatica-hoofdvraag", stap0Status);
+      if (isStap0OffTopic) {
+        saveSession(state);
+        const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n${formatGrammaticaVraag(state)}`;
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply,
+          history: buildHistoryForClient(state, reply),
+          rondeAfgerond: false,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
 
       if (isStap0Goed) {
         if (!state.inHerhaalronde) state.eersteKeerGoed += 1;
@@ -2147,112 +2170,14 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    if (state.huidigeStap === 99) {
-      const check = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
-        isGrammatica: true,
-        vraagTekst: huidigItem.vraag
-      });
-
-      if (check.status === "EXACT") {
-        const tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
-        const vervolg = await gaNaarVolgendItemOfEinde(state, kiesReactie(REACTIES_GOED), data.duurSeconden);
-        saveSession(state);
-        return res.json({
-          ok: true,
-          sessionId: state.sessionId,
-          reply: vervolg.reply,
-          history: buildHistoryForClient(state, vervolg.reply),
-          rondeAfgerond: vervolg.rondeAfgerond,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-        });
-      }
-
-      let eindReactie = `Het goede antwoord is: **${huidigItem.antwoord}**.`;
-      let tokenDebug = null;
-
-      if (check.status === "AI_NODIG") {
-        const cached = await getCachedJudgment(school, gramCacheKey);
-        let isGoed = false;
-        let isOffTopic = false;
-        let aiUitleg = "";
-
-        if (cached !== null) {
-          isGoed = cached.goed;
-          if (!isGoed) {
-            const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-            if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
-
-            const uitlegRes = await vraagAiGrammaticaEindantwoordEnUitleg(state, huidigItem, userMsg, true);
-            if (uitlegRes.ok) {
-              tokenDebug = uitlegRes.debug;
-              aiUitleg = String(uitlegRes.data.uitleg || "").trim();
-            }
-          } else {
-            tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord-db-cache", "CACHE_GOED");
-          }
-        } else {
-          const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-          if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
-
-          const aiCheck = await vraagAiGrammaticaEindantwoordEnUitleg(state, huidigItem, userMsg, false);
-          if (!aiCheck.ok) return res.json({ ok: false, error: aiCheck.error });
-          tokenDebug = aiCheck.debug;
-          isOffTopic = Boolean(aiCheck.data.offTopic ?? aiCheck.data.o);
-          isGoed = Boolean(aiCheck.data.goed ?? aiCheck.data.g);
-          aiUitleg = String(aiCheck.data.uitleg || "").trim();
-
-          if (!isOffTopic) {
-            await slaSynoniemOp(school, {
-              cacheKey: gramCacheKey,
-              onderdeel: "grammatica",
-              vak: state.vak,
-              jaar: state.jaar,
-              richting: "GRAM",
-              vraag: huidigItem.vraag,
-              verwachtAntwoord: huidigItem.antwoord,
-              leerlingAntwoord: userMsg,
-              goed: isGoed
-            });
-          }
-        }
-
-        if (isOffTopic) {
-          saveSession(state);
-          const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
-          return res.json({
-            ok: true,
-            sessionId: state.sessionId,
-            reply,
-            history: buildHistoryForClient(state, reply),
-            rondeAfgerond: false,
-            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-          });
-        }
-        if (isGoed) {
-          eindReactie = kiesReactie(REACTIES_GOED);
-        } else if (aiUitleg) {
-          eindReactie = aiUitleg;
-        }
-      } else {
-        tokenDebug = logLokaalGeenTokens("Grammatica-eindantwoord", check.status);
-      }
-
-      const vervolg = await gaNaarVolgendItemOfEinde(state, eindReactie, data.duurSeconden);
-      saveSession(state);
-      return res.json({
-        ok: true,
-        sessionId: state.sessionId,
-        reply: vervolg.reply,
-        history: buildHistoryForClient(state, vervolg.reply),
-        rondeAfgerond: vervolg.rondeAfgerond,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-      });
-    }
-
-    const stapIndex = state.huidigeStap - 1;
+    // ------------------------------------------------------------------------
+    // TUSSENSTAPPEN (STAP 1 T/M LAATSTE STAP)
+    // ------------------------------------------------------------------------
+    const stapIndex = Math.min(state.huidigeStap - 1, plan.stappen.length - 1);
     const huidigeStapObj = plan.stappen[stapIndex] || plan.stappen[plan.stappen.length - 1];
     const huidigeStapTekst = state.huidigeStapTekst || huidigeStapObj.vraag;
     const volgendeStapObj = state.huidigeStap < plan.stappen.length ? plan.stappen[state.huidigeStap] : null;
+    const isLaatsteStap = !volgendeStapObj;
     const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
     const stapLabelVoorAi = huidigeStapObj.label || `Stap ${state.huidigeStap}`;
 
@@ -2275,7 +2200,7 @@ app.post("/api/chat", async (req, res) => {
 
     if (isAlGoedEindantwoord) {
       const tokenDebug = logLokaalGeenTokens("Grammatica-stap-eindantwoord", eindCheckStatus);
-     const kwartjeReactie = volgendeStapObj
+      const kwartjeReactie = !isLaatsteStap
         ? `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`
         : `${kiesReactie(REACTIES_GOED)} **${huidigItem.antwoord}** is helemaal goed!`;
       const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
@@ -2290,12 +2215,16 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
+    // Vaste feedback voorbereiden (met lokale [stap X]-tags en [PLAATJE:...])
     const feedbackTekstRaw = String(huidigeStapObj.feedback || "").trim();
     const feedbackOpgelost = vulPlaceholdersIn(feedbackTekstRaw, state);
-    const heeftBruikbareFeedback = Boolean(feedbackTekstRaw) && !feedbackOpgelost.heeftOnopgelost;
+    const vasteFeedbackTekst =
+      feedbackTekstRaw && !feedbackOpgelost.heeftOnopgelost
+        ? feedbackOpgelost.tekst
+        : "Kijk nog even goed naar de vraag (of typ ? als je het echt niet weet).";
 
-    // 2. Bij "?" / "weet ik niet" op poging 1 meteen eigen hint tonen (0 tokens!)
-    if (stapEindCheck.status === "FOUT_DIRECT" && state.stapPoging === 1 && heeftBruikbareFeedback) {
+    // 2. Poging 1 + FOUT_DIRECT (? / "weet ik niet") -> direct vaste feedback (0 tokens!)
+    if (state.stapPoging === 1 && stapEindCheck.status === "FOUT_DIRECT") {
       const tokenDebug = logLokaalGeenTokens("Grammatica-stap-direct-fout", stapEindCheck.status);
       if (!state.inHerhaalronde) {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
@@ -2304,7 +2233,7 @@ app.post("/api/chat", async (req, res) => {
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
-      const reply = `Geen probleem! Hier is een hint:\n\n${feedbackOpgelost.tekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
+      const reply = `Geen probleem! Hier is een hint:\n\n${vasteFeedbackTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2315,64 +2244,57 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // 3. Check blijvende stap-cache in RAM / Supabase (0 tokens!)
-    const stapCacheRichting = `STAP_${state.huidigeStap}`;
-    const stapCacheVraag = `${huidigItem.vraag} :: ${huidigeStapTekst}`;
-    const stapCacheKey = buildSynoniemCacheKey(
-      school,
-      state.vak,
-      state.jaar,
-      stapCacheRichting,
-      stapCacheVraag,
-      huidigItem.antwoord,
-      userMsg
-    );
-    const cachedStap = stapEindCheck.status !== "FOUT_DIRECT" ? await getCachedJudgment(school, stapCacheKey) : null;
-    let stapWaardeAlOpgeslagen = false;
+    // Cache-sleutel (laatste stap deelt GRAM-cache met Stap 0; tussenstappen eigen STAP_X-cache)
+    const stapCacheRichting = isLaatsteStap ? "GRAM" : `STAP_${state.huidigeStap}`;
+    const stapCacheVraag = isLaatsteStap ? huidigItem.vraag : `${huidigItem.vraag} :: ${huidigeStapTekst}`;
+    const stapCacheKey = isLaatsteStap
+      ? gramCacheKey
+      : buildSynoniemCacheKey(
+          school,
+          state.vak,
+          state.jaar,
+          stapCacheRichting,
+          stapCacheVraag,
+          huidigItem.antwoord,
+          userMsg
+        );
 
+    const cachedStap =
+      stapEindCheck.status !== "FOUT_DIRECT" ? await getCachedJudgment(school, stapCacheKey) : null;
+
+    // 3. Cache geraakt: goed (op poging 1 én 2 gratis!) of fout op poging 1 (gratis vaste feedback!)
     if (cachedStap !== null) {
       if (cachedStap.goed) {
+        const tokenDebug = logLokaalGeenTokens(
+          `Grammatica-stap-${state.huidigeStap}-db-cache`,
+          "CACHE_GOED"
+        );
         state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
         state.stapWaarden[String(state.huidigeStap)] = userMsg;
         if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
-        stapWaardeAlOpgeslagen = true;
 
-        if (!volgendeStapObj) {
-          const tokenDebug = logLokaalGeenTokens(`Grammatica-stap-${state.huidigeStap}-db-cache`, "CACHE_GOED");
-          state.huidigeStap = 99;
-          state.huidigeStapTekst = "";
-          saveSession(state);
-          const reply = `${kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
-          return res.json({
-            ok: true,
-            sessionId: state.sessionId,
-            reply,
-            history: buildHistoryForClient(state, reply),
-            rondeAfgerond: false,
-            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-          });
-        }
+        const vervolg = await bouwVervolgNaStap(
+          state,
+          huidigItem,
+          kiesReactie(REACTIES_GOED),
+          volgendeStapObj,
+          data.duurSeconden
+        );
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        });
+      }
 
-        const nextOpgelost = vulPlaceholdersIn(volgendeStapObj.vraag, state);
-        if (!nextOpgelost.heeftOnopgelost) {
-          const tokenDebug = logLokaalGeenTokens(`Grammatica-stap-${state.huidigeStap}-db-cache`, "CACHE_GOED");
-          state.huidigeStap += 1;
-          state.stapPoging = 1;
-          state.huidigeStapTekst = nextOpgelost.tekst;
-          saveSession(state);
-
-          const reply = `${kiesReactie(REACTIES_GOED)}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
-          return res.json({
-            ok: true,
-            sessionId: state.sessionId,
-            reply,
-            history: buildHistoryForClient(state, reply),
-            rondeAfgerond: false,
-            ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-          });
-        }
-      } else if (state.stapPoging === 1 && heeftBruikbareFeedback) {
-        const tokenDebug = logLokaalGeenTokens(`Grammatica-stap-${state.huidigeStap}-db-cache`, "CACHE_FOUT");
+      if (state.stapPoging === 1) {
+        const tokenDebug = logLokaalGeenTokens(
+          `Grammatica-stap-${state.huidigeStap}-db-cache`,
+          "CACHE_FOUT"
+        );
         if (!state.inHerhaalronde) {
           state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
         }
@@ -2380,7 +2302,7 @@ app.post("/api/chat", async (req, res) => {
         await updateLogboekSessie(state, data.duurSeconden, false);
         saveSession(state);
 
-        const reply = `${kiesReactie(REACTIES_FOUT_STAP)}\n\n${feedbackOpgelost.tekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
+        const reply = `${kiesReactie(REACTIES_FOUT_STAP)}\n\n${vasteFeedbackTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
         return res.json({
           ok: true,
           sessionId: state.sessionId,
@@ -2392,94 +2314,41 @@ app.post("/api/chat", async (req, res) => {
       }
     }
 
-    // 4. Alleen als het antwoord nog nieuw is (of poging 2 uitleg / dynamische vervolgvraag nodig heeft) -> AI
-    const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
-    if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
+    // 4. POGING 1 -> AI geeft alleen {"goed":bool, "offTopic":bool}
+    if (state.stapPoging === 1) {
+      const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+      if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
-    const aiRes = await vraagAiGrammaticaStap(
-      state,
-      huidigItem,
-      huidigeStapObj,
-      state.stapPoging,
-      plan,
-      userMsg,
-      volgendeStapObj
-    );
-    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+      const aiRes = await vraagAiGrammaticaStapPoging1(
+        state,
+        huidigItem,
+        huidigeStapObj,
+        plan,
+        userMsg,
+        isLaatsteStap
+      );
+      if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
-    const waarschuwing = String(aiRes.data.waarschuwing || "").trim();
+      const isOffTopic = Boolean(aiRes.data.offTopic);
+      const isGoed = !isOffTopic && Boolean(aiRes.data.goed);
 
-    if (
-      !aiRes.data.offTopic &&
-      !aiRes.data.eindantwoordAlGegeven &&
-      !waarschuwing &&
-      stapEindCheck.status !== "FOUT_DIRECT" &&
-      cachedStap === null
-    ) {
-      await slaSynoniemOp(school, {
-        cacheKey: stapCacheKey,
-        onderdeel: "grammatica",
-        vak: state.vak,
-        jaar: state.jaar,
-        richting: stapCacheRichting,
-        vraag: stapCacheVraag,
-        verwachtAntwoord: huidigItem.antwoord,
-        leerlingAntwoord: userMsg,
-        goed: Boolean(aiRes.data.goed)
-      });
-    }
-
-    if (aiRes.data.offTopic) {
-      saveSession(state);
-      const reply = `${aiRes.data.reactie || "Ik kan je alleen helpen met deze oefening. Laten we doorgaan!"}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
-      return res.json({
-        ok: true,
-        sessionId: state.sessionId,
-        reply,
-        history: buildHistoryForClient(state, reply),
-        rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
-      });
-    }
-
-    if (aiRes.data.goed) {
-      if (aiRes.data.eindantwoordAlGegeven) {
-        const kwartjeReactie = volgendeStapObj
-          ? `${kiesReactie(REACTIES_KWARTJE)} Je geeft nu al het antwoord op de hoofdvraag (niet op de tussenstap) — en **${huidigItem.antwoord}** is helemaal goed!`
-          : `${kiesReactie(REACTIES_GOED)} **${huidigItem.antwoord}** is helemaal goed!`;
-        const vervolg = await gaNaarVolgendItemOfEinde(state, kwartjeReactie, data.duurSeconden);
-        saveSession(state);
-        return res.json({
-          ok: true,
-          sessionId: state.sessionId,
-          reply: vervolg.reply,
-          history: buildHistoryForClient(state, vervolg.reply),
-          rondeAfgerond: vervolg.rondeAfgerond,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      if (!isOffTopic) {
+        await slaSynoniemOp(school, {
+          cacheKey: stapCacheKey,
+          onderdeel: "grammatica",
+          vak: state.vak,
+          jaar: state.jaar,
+          richting: stapCacheRichting,
+          vraag: stapCacheVraag,
+          verwachtAntwoord: huidigItem.antwoord,
+          leerlingAntwoord: userMsg,
+          goed: isGoed
         });
       }
 
-      if (!stapWaardeAlOpgeslagen) {
-        state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
-        state.stapWaarden[String(state.huidigeStap)] = userMsg;
-        if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
-      }
-
-      const goedTekst = waarschuwing
-        ? `${kiesReactie(REACTIES_GOED)} (${waarschuwing})`
-        : aiRes.data.reactie || kiesReactie(REACTIES_GOED);
-
-      if (volgendeStapObj) {
-        state.huidigeStap += 1;
-        state.stapPoging = 1;
-        const aiVolgende = String(aiRes.data.volgendeStapVraag || "").trim();
-        const nextOpgelost = vulPlaceholdersIn(volgendeStapObj.vraag, state);
-        state.huidigeStapTekst =
-          aiVolgende ||
-          (!nextOpgelost.heeftOnopgelost ? nextOpgelost.tekst : cleanFallbackStepText(volgendeStapObj.vraag, userMsg));
+      if (isOffTopic) {
         saveSession(state);
-
-        const reply = `${goedTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+        const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
         return res.json({
           ok: true,
           sessionId: state.sessionId,
@@ -2490,21 +2359,29 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      state.huidigeStap = 99;
-      state.huidigeStapTekst = "";
-      saveSession(state);
-      const reply = `${goedTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
-      return res.json({
-        ok: true,
-        sessionId: state.sessionId,
-        reply,
-        history: buildHistoryForClient(state, reply),
-        rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
-      });
-    }
+      if (isGoed) {
+        state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
+        state.stapWaarden[String(state.huidigeStap)] = userMsg;
+        if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
 
-    if (state.stapPoging === 1) {
+        const vervolg = await bouwVervolgNaStap(
+          state,
+          huidigItem,
+          kiesReactie(REACTIES_GOED),
+          volgendeStapObj,
+          data.duurSeconden
+        );
+        return res.json({
+          ok: true,
+          sessionId: state.sessionId,
+          reply: vervolg.reply,
+          history: buildHistoryForClient(state, vervolg.reply),
+          rondeAfgerond: vervolg.rondeAfgerond,
+          ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        });
+      }
+
+      // Fout op poging 1 -> vaste feedback_X sturen + naar poging 2
       if (!state.inHerhaalronde) {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
       }
@@ -2512,13 +2389,7 @@ app.post("/api/chat", async (req, res) => {
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
-      const basisReactie = aiRes.data.reactie
-        ? aiRes.data.reactie
-        : heeftBruikbareFeedback
-        ? `${kiesReactie(REACTIES_FOUT_STAP)}\n\n${feedbackOpgelost.tekst}`
-        : kiesReactie(REACTIES_FOUT_STAP);
-      const feedbackMetPlaatje = voegPlaatjesToeUitFeedback(basisReactie, huidigeStapObj.feedback);
-      const reply = `${feedbackMetPlaatje}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
+      const reply = `${kiesReactie(REACTIES_FOUT_STAP)}\n\n${vasteFeedbackTekst}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2529,19 +2400,40 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    state.stapAntwoorden.push(`${stapLabelVoorAi}: (uitgelegd)`);
+    // 5. POGING 2 -> AI geeft {"goed":bool, "offTopic":bool, "stapAntwoord":str, "uitleg":str}
+    const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
+    if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
-    if (volgendeStapObj) {
-      state.huidigeStap += 1;
-      state.stapPoging = 1;
-      const aiVolgende = String(aiRes.data.volgendeStapVraag || "").trim();
-      const nextOpgelost = vulPlaceholdersIn(volgendeStapObj.vraag, state);
-      state.huidigeStapTekst =
-        aiVolgende ||
-        (!nextOpgelost.heeftOnopgelost ? nextOpgelost.tekst : cleanFallbackStepText(volgendeStapObj.vraag, ""));
+    const aiRes = await vraagAiGrammaticaStapPoging2(
+      state,
+      huidigItem,
+      huidigeStapObj,
+      plan,
+      userMsg,
+      isLaatsteStap
+    );
+    if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
+
+    const isOffTopic = Boolean(aiRes.data.offTopic);
+    const isGoed = !isOffTopic && Boolean(aiRes.data.goed);
+
+    if (!isOffTopic && stapEindCheck.status !== "FOUT_DIRECT" && cachedStap === null) {
+      await slaSynoniemOp(school, {
+        cacheKey: stapCacheKey,
+        onderdeel: "grammatica",
+        vak: state.vak,
+        jaar: state.jaar,
+        richting: stapCacheRichting,
+        vraag: stapCacheVraag,
+        verwachtAntwoord: huidigItem.antwoord,
+        leerlingAntwoord: userMsg,
+        goed: isGoed
+      });
+    }
+
+    if (isOffTopic) {
       saveSession(state);
-
-      const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
+      const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
         ok: true,
         sessionId: state.sessionId,
@@ -2552,16 +2444,57 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    state.huidigeStap = 99;
-    state.huidigeStapTekst = "";
-    saveSession(state);
-    const reply = `${aiRes.data.reactie}\n\n**Vraag:** ${huidigItem.vraag}\n\nWat is nu het volledige goede antwoord op de vraag?`;
+    if (isGoed) {
+      state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
+      state.stapWaarden[String(state.huidigeStap)] = userMsg;
+      if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
+
+      const vervolg = await bouwVervolgNaStap(
+        state,
+        huidigItem,
+        kiesReactie(REACTIES_GOED),
+        volgendeStapObj,
+        data.duurSeconden
+      );
+      return res.json({
+        ok: true,
+        sessionId: state.sessionId,
+        reply: vervolg.reply,
+        history: buildHistoryForClient(state, vervolg.reply),
+        rondeAfgerond: vervolg.rondeAfgerond,
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      });
+    }
+
+    // Poging 2 fout -> stapAntwoord opslaan voor latere [stap X]-tags + uitleg tonen + door!
+    const stapAntwoord = String(aiRes.data.stapAntwoord || "").trim();
+    if (stapAntwoord) {
+      state.stapAntwoorden.push(`${stapLabelVoorAi}: ${stapAntwoord} (uitgelegd)`);
+      state.stapWaarden[String(state.huidigeStap)] = stapAntwoord;
+      if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = stapAntwoord;
+    } else {
+      state.stapAntwoorden.push(`${stapLabelVoorAi}: (uitgelegd)`);
+    }
+
+    const uitlegTekst =
+      String(aiRes.data.uitleg || "").trim() ||
+      (isLaatsteStap
+        ? `Het goede antwoord is: **${huidigItem.antwoord}**.`
+        : "Laten we doorgaan naar de volgende stap.");
+
+    const vervolg = await bouwVervolgNaStap(
+      state,
+      huidigItem,
+      uitlegTekst,
+      volgendeStapObj,
+      data.duurSeconden
+    );
     return res.json({
       ok: true,
       sessionId: state.sessionId,
-      reply,
-      history: buildHistoryForClient(state, reply),
-      rondeAfgerond: false,
+      reply: vervolg.reply,
+      history: buildHistoryForClient(state, vervolg.reply),
+      rondeAfgerond: vervolg.rondeAfgerond,
       ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
     });
   } catch (err) {
