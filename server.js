@@ -1225,13 +1225,20 @@ async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerl
     ? state.stapAntwoorden.join(" | ")
     : "geen";
 
+  const komendeStappen = !isLaatsteStap
+    ? (plan.stappen || [])
+        .filter((s) => s.nummer > stap.nummer)
+        .map((s) => `${s.nummer}. ${s.vraag}`)
+        .join(" | ")
+    : "";
+
   const strengRegel = isLaatsteStap
     ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
     : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" goed).`;
-  
+
   const foutInstructie = isLaatsteStap
     ? `Bij goed=false: zet "${hoofdvraag.antwoord}" in "stapAntwoord", en geef in "uitleg" het goede eindantwoord (**${hoofdvraag.antwoord}**) + max 1-2 korte zinnen uitleg.`
-    : `Bij goed=false: zet ALLEEN het korte goede antwoord op Stap ${stap.nummer} in "stapAntwoord", en geef in "uitleg" ALLEEN het goede antwoord op Stap ${stap.nummer} + max 1-2 korte zinnen uitleg. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") in "uitleg" of "stapAntwoord" en loop niet vooruit op volgende stappen.`;
+    : `Bij goed=false: zet ALLEEN het korte goede antwoord op Stap ${stap.nummer} in "stapAntwoord". Geef in "uitleg" dat goede stap-antwoord en leg in max 1 korte zin ALLEEN uit hoe je dit in het woord of de zin ziet. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") en noem NOOIT antwoorden of begrippen die bij "Komende stappen" horen!`;
 
   const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
 JSON: {"goed":bool,"offTopic":bool,"stapAntwoord":str,"uitleg":str}.
@@ -1241,11 +1248,12 @@ ${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
 
   const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
 Eerdere stappen: ${eerdereAntwoorden}
-Stap ${stap.nummer}: "${huidigeStapTekst}"
+Stap ${stap.nummer}: "${huidigeStapTekst}"${komendeStappen ? `\nKomende stappen (VERBODEN te verklappen!): ${komendeStappen}` : ""}
 Antwoord: "${leerlingAntwoord}"`;
 
-  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "MINIMAL");
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "LOW");
 }
+
 
 // ============================================================================
 // API ROUTES
