@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -1432,6 +1431,16 @@
       return escapeHtml(str);
     }
 
+    function isStudentActivelyPracticing(st) {
+      return Boolean(
+        st &&
+        st.status === "online" &&
+        st.bezigMet &&
+        !st.bezigMet.startsWith("In keuzemenu") &&
+        !st.bezigMet.startsWith("Net afgerond")
+      );
+    }
+
     function getTimeFilterCutoffMs(filterKey) {
       const now = Date.now();
       if (filterKey === "24h") return now - 24 * 3600 * 1000;
@@ -1773,7 +1782,7 @@
       renderDashboardSummary(targetYearNum);
     }
 
-    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentStatusByCode) {
+    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentActiveByCode) {
       if (!state.dashPeriode || !state.dashOnderwerp) return false;
       if (!studentCodesInClass.has(ses.code)) return false;
       if (ses.onderdeel !== state.dashOnderdeel) return false;
@@ -1784,7 +1793,7 @@
       if (targetYearNum && extractYearNum(ses.jaar) !== targetYearNum) return false;
 
       if (state.dashTijdFilter !== "all") {
-        const isLiveNow = ses.status === "bezig" && studentStatusByCode[ses.code] === "online";
+        const isLiveNow = ses.status === "bezig" && studentActiveByCode[ses.code];
         const cutoffMs = getTimeFilterCutoffMs(state.dashTijdFilter);
         if (!isLiveNow && ses.timestampMs < cutoffMs) return false;
       }
@@ -1797,11 +1806,11 @@
       dashSummarySection.classList.remove("hidden");
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
-      const studentStatusByCode = {};
-      classStudents.forEach((st) => { studentStatusByCode[st.code] = st.status; });
+      const studentActiveByCode = {};
+      classStudents.forEach((st) => { studentActiveByCode[st.code] = isStudentActivelyPracticing(st); });
 
       const allMatching = state.dashData.sessions.filter((ses) =>
-        matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentStatusByCode)
+        matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentActiveByCode)
       );
       const matchingSessions = allMatching.filter((ses) => ses.status !== "bezig");
       const unfinishedMatching = allMatching.filter((ses) => ses.status === "bezig");
@@ -1833,7 +1842,7 @@
         const newestUnf = unfList[unfList.length - 1];
         const lastFinMs = finList.length > 0 ? finList[finList.length - 1].timestampMs : 0;
         if (finList.length === 0 || newestUnf.timestampMs > lastFinMs) {
-          const isLiveNow = st.status === "online";
+          const isLiveNow = isStudentActivelyPracticing(st);
           latestBezigByStudent[st.code] = { session: newestUnf, isLiveNow };
           if (isLiveNow) liveNowCount += 1;
           else abandonedCount += 1;
@@ -2080,7 +2089,6 @@
         };
       });
 
-      // Sorteren volgens keuze in dropdown
       prepared.sort((a, b) => {
         if (state.dashSort === "score-asc") {
           const aHas = Boolean(a.lastSc);
@@ -2338,8 +2346,18 @@
       const allStudentSessions = state.detailAllSessions || [];
       if (!st) return;
 
+      const finishedSessions = allStudentSessions.filter((ses) => ses.status !== "bezig");
+      const latestFinMs = finishedSessions.length > 0 ? finishedSessions[finishedSessions.length - 1].timestampMs : 0;
       const bezigSessions = allStudentSessions.filter((ses) => ses.status === "bezig");
       const newestBezigId = bezigSessions.length > 0 ? bezigSessions[bezigSessions.length - 1].id : null;
+      const actiefBezig = isStudentActivelyPracticing(st);
+
+      const isSessionLiveNow = (ses) => (
+        ses.status === "bezig" &&
+        actiefBezig &&
+        ses.id === newestBezigId &&
+        ses.timestampMs > latestFinMs
+      );
 
       // Periode-keuzemenu (alleen tonen als leerling sessies in >1 periode heeft)
       const periods = Array.from(
@@ -2395,16 +2413,18 @@
         visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
       }
 
-      // Altijd gesorteerd van nieuwste naar oudste
+      // Alleen een écht live lopende sessie staat bovenaan; de rest puur op tijd (nieuwste eerst)
       const newestFirst = [...visibleSessions].sort((a, b) => {
-        if (a.status !== b.status) return a.status === "bezig" ? -1 : 1;
+        const aLive = isSessionLiveNow(a);
+        const bLive = isSessionLiveNow(b);
+        if (aLive !== bLive) return aLive ? -1 : 1;
         return b.timestampMs - a.timestampMs;
       });
 
       detailSessionsList.innerHTML = newestFirst.length > 0
         ? newestFirst.map((ses) => {
             const isBezig = ses.status === "bezig";
-            const isLiveNow = isBezig && st.status === "online" && ses.id === newestBezigId;
+            const isLiveNow = isSessionLiveNow(ses);
             const sc = parseScore(ses.score);
             const scoreBadge = isLiveNow
               ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
@@ -2519,3 +2539,4 @@
   </script>
 </body>
 </html>
+```
