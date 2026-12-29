@@ -1228,7 +1228,7 @@ async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerl
   const strengRegel = isLaatsteStap
     ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
     : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" goed).`;
-
+  
   const foutInstructie = isLaatsteStap
     ? `Bij goed=false: zet "${hoofdvraag.antwoord}" in "stapAntwoord", en geef in "uitleg" het goede eindantwoord (**${hoofdvraag.antwoord}**) + max 1-2 korte zinnen uitleg.`
     : `Bij goed=false: zet ALLEEN het korte goede antwoord op Stap ${stap.nummer} in "stapAntwoord", en geef in "uitleg" ALLEEN het goede antwoord op Stap ${stap.nummer} + max 1-2 korte zinnen uitleg. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") in "uitleg" of "stapAntwoord" en loop niet vooruit op volgende stappen.`;
