@@ -144,6 +144,18 @@ function normalizeSchool(raw) {
   return String(raw || "dns").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") || "dns";
 }
 
+function parseLessonData(raw) {
+  let val = raw;
+  for (let i = 0; i < 3 && typeof val === "string"; i++) {
+    try {
+      val = JSON.parse(val);
+    } catch (e) {
+      break;
+    }
+  }
+  return val && typeof val === "object" ? val : {};
+}
+
 function splitPeriodes(rawPeriode) {
   return String(rawPeriode || "")
     .split(/[,;]/)
@@ -362,8 +374,7 @@ async function spreekZinIn(tekst, voiceName, fallbackTaalCode) {
       ...(voiceName ? { name: voiceName } : {})
     },
     audioConfig: {
-      audioEncoding: "MP3",
-      sampleRateHertz: 24000
+      audioEncoding: "MP3"
     }
   };
 
@@ -389,7 +400,7 @@ async function genereerEnSlaLuisterAudioOp(les) {
   const versieTag = Date.now();
 
   try {
-    const lessonData = JSON.parse(JSON.stringify(les.lesson_data || {}));
+    const lessonData = JSON.parse(JSON.stringify(parseLessonData(les.lesson_data)));
     const speakers = Array.isArray(lessonData.speakers) ? lessonData.speakers : [];
     const dialogue = Array.isArray(lessonData.dialogue) ? lessonData.dialogue : [];
     const questions = Array.isArray(lessonData.questions) ? lessonData.questions : [];
@@ -1013,8 +1024,13 @@ async function getMenuData(school, forceRefresh = false) {
   const [woordRows, gramRows, luisterRows] = await Promise.all([
     fetchAllRows("woordjes", school, "id", true),
     fetchAllRows("grammatica", school, "id", true),
-    fetchAllRows("luistervaardigheid", school, "id", true).catch(() => [])
+    fetchAllRows("luistervaardigheid", school, "id", true).catch((err) => {
+      console.error("Fout bij ophalen luistervaardigheid:", err.message);
+      return [];
+    })
   ]);
+
+  console.log(`[MENU] school=${school} | woordjes=${woordRows.length} | grammatica=${gramRows.length} | luistervaardigheid=${luisterRows.length}`);
 
   const vakkenMap = {};
   const vakkenOrder = [];
@@ -1093,7 +1109,8 @@ async function getMenuData(school, forceRefresh = false) {
     const jaar = String(r.leerjaar || "").trim();
     const periodesLijst = splitPeriodes(r.periode);
     const titel = String(r.titel || "").trim();
-    const vragen = r.lesson_data && Array.isArray(r.lesson_data.questions) ? r.lesson_data.questions : [];
+    const lessonData = parseLessonData(r.lesson_data);
+    const vragen = Array.isArray(lessonData.questions) ? lessonData.questions : [];
     if (!vakNaam || !jaar || periodesLijst.length === 0 || !titel || vragen.length === 0) return;
 
     periodesLijst.forEach((periode) => {
@@ -2176,7 +2193,7 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
 
     // Zorgt dat de audio bestaat (eerste keer automatisch aanmaken en opslaan!)
     const les = await ensureLuisterAudio(rawLes);
-    const lessonData = les.lesson_data || {};
+    const lessonData = parseLessonData(les.lesson_data);
     const speakers = Array.isArray(lessonData.speakers) ? lessonData.speakers : [];
     const speakerNameById = new Map(speakers.map((s) => [s.id, s.name || s.id]));
 
