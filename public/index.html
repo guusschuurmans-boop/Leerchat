@@ -1784,6 +1784,13 @@
       let safe = escapeHtml(text);
       safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
       safe = safe.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      safe = safe.replace(/\[PLAATJE:\s*([^\]]+?)\s*\]/gi, (match, filename) => {
+        const cleanName = String(filename || "").trim().replace(/^\/+/, "");
+        if (!cleanName || !state.storageBaseUrl) return match;
+        const base = state.storageBaseUrl.replace(/\/+$/, "");
+        const pad = cleanName.split("/").map((s) => encodeURIComponent(s.trim())).join("/");
+        return `<img class="chat-img" src="${base}/${pad}" alt="Uitlegafbeelding" loading="lazy" />`;
+      });
       safe = safe.replace(/\n/g, "<br>");
       return safe;
     }
