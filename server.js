@@ -894,10 +894,49 @@ function cleanFallbackStepText(vraagTekst, laatsteAntwoord) {
   return tekst;
 }
 
+// ============================================================================
+// LET OP VOOR DE TOEKOMST: ANTWOORDEN DIE "NIET" OF "GEEN" ZIJN!
+// ============================================================================
+// Sommige stappen (zoals bij Latijn "lijdend voorwerp herkennen") hebben als
+// goed antwoord dat iets er NIET is ("geen", "niet", "is er niet", enz.).
+//
+// Belangrijke afspraken hiervoor:
+// 1. isGeenOfNietAntwoord() herkent zowel exact "geen"/"niet" als zinnen zoals
+//    "is er niet" of "er is geen lijdend voorwerp" (nadat AI/cache ze heeft
+//    goedgekeurd of uitgelegd).
+// 2. De volgende stap wordt ALLEEN overgeslagen als die volgende stap zelf in
+//    zijn vraagtekst naar [stap X] van de huidige stap verwijst (zoals Stap 6:
+//    "Wat is de vertaling van het lijdend voorwerp ([stap 5])?").
+//    -> WAAROM? Zodat in ANDERE vakken/onderwerpen (bijv. Spaans Bijvoeglijke
+//       naamwoorden Stap 4 "niet" -> Stap 5) NOOIT per ongeluk een stap wordt
+//       overgeslagen die niet over het vorige stap-antwoord gaat!
+// 3. De overgeslagen stap krijgt "-" in state.stapWaarden[stapNummer], en
+//    vulPlaceholdersIn() ruimt "geen (-)" / "niet (-)" automatisch op naar
+//    alleen "geen" / "niet" (voor nette teksten zoals in feedback_7).
+// ============================================================================
+function isGeenOfNietAntwoord(tekst) {
+  const t = normalizeText(tekst);
+  if (!t) return false;
+  return (
+    /^(geen|niet|niks|niets|nvt|n v t|geen lijdend voorwerp|het is er niet|is er niet|staat er niet|komt er niet in|hoeft niet|niet aanwezig|ontbreekt)$/.test(t) ||
+    /^(er is|het is|staat er|zit er)\s+(geen|niet)\b/.test(t)
+  );
+}
+
+function normaliseerGeenOfNiet(tekst) {
+  const t = normalizeText(tekst);
+  return t === "niet" ? "niet" : "geen";
+}
+
+function stapVerwijstNaarStapNummer(vraagTekst, stapNummer) {
+  const re = new RegExp(`\\[(?:antwoord[\\s_]+)?stap[\\s_]*${stapNummer}\\]`, "i");
+  return re.test(String(vraagTekst || ""));
+}
+
 function vulPlaceholdersIn(tekst, state) {
   const waarden = (state && state.stapWaarden) || {};
   let heeftOnopgelost = false;
-  const resultaat = String(tekst || "").replace(/\[([^\]]+)\]/g, (full, inner) => {
+  let resultaat = String(tekst || "").replace(/\[([^\]]+)\]/g, (full, inner) => {
     const keyRaw = inner.trim();
     if (/^PLAATJE:/i.test(keyRaw)) return full;
     const keyLow = keyRaw.toLowerCase();
@@ -913,6 +952,9 @@ function vulPlaceholdersIn(tekst, state) {
     heeftOnopgelost = true;
     return full;
   });
+
+  // Ruim overbodige notaties door overgeslagen stappen ("geen (-)" / "niet (-)") op
+  resultaat = resultaat.replace(/\b(geen|niet)\s*\(\s*-\s*\)/gi, "$1");
 
   return { tekst: resultaat.trim(), heeftOnopgelost };
 }
@@ -1008,14 +1050,57 @@ async function gaNaarVolgendItemOfEinde(state, reactieVooraf, fallbackSeconden) 
   return { reply: delen.join("\n\n"), rondeAfgerond: true };
 }
 
-async function bouwVervolgNaStap(state, huidigItem, reactieVooraf, volgendeStapObj, fallbackSeconden) {
-  if (volgendeStapObj) {
-    state.huidigeStap += 1;
+function slaStapAntwoordOp(state, huidigeStapObj, rawAntwoord, volgendeStapObj) {
+  const stapNr = state.huidigeStap;
+  const stapLabelVoorAi = huidigeStapObj.label || `Stap ${stapNr}`;
+
+  // LET OP: als het antwoord "geen" / "niet" / "is er niet" betekent én de volgende
+  // stap naar [stap X] van deze stap verwijst, slaan we het op als "geen" of "niet".
+  const moetVolgendeOverslaan =
+    Boolean(volgendeStapObj) &&
+    isGeenOfNietAntwoord(rawAntwoord) &&
+    stapVerwijstNaarStapNummer(volgendeStapObj.vraag, stapNr);
+
+  const waarde = moetVolgendeOverslaan ? normaliseerGeenOfNiet(rawAntwoord) : rawAntwoord;
+
+  state.stapAntwoorden.push(`${stapLabelVoorAi}: ${waarde}`);
+  state.stapWaarden[String(stapNr)] = waarde;
+  if (huidigeStapObj.label) {
+    state.stapWaarden[huidigeStapObj.label.toLowerCase()] = waarde;
+  }
+
+  return moetVolgendeOverslaan;
+}
+
+async function bouwVervolgNaStap(
+  state,
+  huidigItem,
+  reactieVooraf,
+  plan,
+  stapIndex,
+  moetVolgendeOverslaan,
+  fallbackSeconden
+) {
+  let doelStapObj = stapIndex + 1 < plan.stappen.length ? plan.stappen[stapIndex + 1] : null;
+  let nieuweStapNr = state.huidigeStap + 1;
+
+  // LET OP: stap overslaan als antwoord "geen" / "niet" was en die stap naar [stap X] verwees
+  if (moetVolgendeOverslaan && doelStapObj) {
+    const overgeslagenLabel = doelStapObj.label || `Stap ${nieuweStapNr}`;
+    state.stapWaarden[String(nieuweStapNr)] = "-";
+    state.stapAntwoorden.push(`${overgeslagenLabel}: - (overgeslagen)`);
+
+    doelStapObj = stapIndex + 2 < plan.stappen.length ? plan.stappen[stapIndex + 2] : null;
+    nieuweStapNr += 1;
+  }
+
+  if (doelStapObj) {
+    state.huidigeStap = nieuweStapNr;
     state.stapPoging = 1;
-    const nextOpgelost = vulPlaceholdersIn(volgendeStapObj.vraag, state);
+    const nextOpgelost = vulPlaceholdersIn(doelStapObj.vraag, state);
     state.huidigeStapTekst = !nextOpgelost.heeftOnopgelost
       ? nextOpgelost.tekst
-      : cleanFallbackStepText(volgendeStapObj.vraag, state.stapWaarden[String(state.huidigeStap - 1)] || "");
+      : cleanFallbackStepText(doelStapObj.vraag, state.stapWaarden[String(nieuweStapNr - 1)] || "");
     saveSession(state);
 
     const reply = `${reactieVooraf}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
@@ -1253,7 +1338,6 @@ Antwoord: "${leerlingAntwoord}"`;
 
   return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "LOW");
 }
-
 
 // ============================================================================
 // API ROUTES
@@ -2184,10 +2268,9 @@ app.post("/api/chat", async (req, res) => {
     const stapIndex = Math.min(state.huidigeStap - 1, plan.stappen.length - 1);
     const huidigeStapObj = plan.stappen[stapIndex] || plan.stappen[plan.stappen.length - 1];
     const huidigeStapTekst = state.huidigeStapTekst || huidigeStapObj.vraag;
-    const volgendeStapObj = state.huidigeStap < plan.stappen.length ? plan.stappen[state.huidigeStap] : null;
+    const volgendeStapObj = stapIndex + 1 < plan.stappen.length ? plan.stappen[stapIndex + 1] : null;
     const isLaatsteStap = !volgendeStapObj;
     const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
-    const stapLabelVoorAi = huidigeStapObj.label || `Stap ${state.huidigeStap}`;
 
     // 1. Check eerst of het antwoord al het goede eindantwoord is (lokaal + GRAM-cache, 0 tokens!)
     const stapEindCheck = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
@@ -2223,16 +2306,19 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // Vaste feedback voorbereiden (met lokale [stap X]-tags en [PLAATJE:...])
+    // Vaste feedback voorbereiden (als feedback_X in Supabase is ingevuld)
     const feedbackTekstRaw = String(huidigeStapObj.feedback || "").trim();
+    const heeftVasteFeedback = Boolean(feedbackTekstRaw);
     const feedbackOpgelost = vulPlaceholdersIn(feedbackTekstRaw, state);
     const vasteFeedbackTekst =
-      feedbackTekstRaw && !feedbackOpgelost.heeftOnopgelost
+      heeftVasteFeedback && !feedbackOpgelost.heeftOnopgelost
         ? feedbackOpgelost.tekst
         : "Kijk nog even goed naar de vraag (of typ ? als je het echt niet weet).";
 
-    // 2. Poging 1 + FOUT_DIRECT (? / "weet ik niet") -> direct vaste feedback (0 tokens!)
-    if (state.stapPoging === 1 && stapEindCheck.status === "FOUT_DIRECT") {
+    // 2. Poging 1 + FOUT_DIRECT (? / "weet ik niet")
+    //    - Met vaste feedback: direct hint tonen (0 tokens!)
+    //    - Zonder vaste feedback (lege feedback_X): overslaan en direct door naar uitleg-call (stap 5)
+    if (state.stapPoging === 1 && stapEindCheck.status === "FOUT_DIRECT" && heeftVasteFeedback) {
       const tokenDebug = logLokaalGeenTokens("Grammatica-stap-direct-fout", stapEindCheck.status);
       if (!state.inHerhaalronde) {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
@@ -2270,22 +2356,22 @@ app.post("/api/chat", async (req, res) => {
     const cachedStap =
       stapEindCheck.status !== "FOUT_DIRECT" ? await getCachedJudgment(school, stapCacheKey) : null;
 
-    // 3. Cache geraakt: goed (op poging 1 én 2 gratis!) of fout op poging 1 (gratis vaste feedback!)
+    // 3. Cache geraakt: goed (op poging 1 én 2 gratis!) of fout op poging 1 (alleen hint tonen als er vaste feedback is!)
     if (cachedStap !== null) {
       if (cachedStap.goed) {
         const tokenDebug = logLokaalGeenTokens(
           `Grammatica-stap-${state.huidigeStap}-db-cache`,
           "CACHE_GOED"
         );
-        state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
-        state.stapWaarden[String(state.huidigeStap)] = userMsg;
-        if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
+        const moetOverslaan = slaStapAntwoordOp(state, huidigeStapObj, userMsg, volgendeStapObj);
 
         const vervolg = await bouwVervolgNaStap(
           state,
           huidigItem,
           kiesReactie(REACTIES_GOED),
-          volgendeStapObj,
+          plan,
+          stapIndex,
+          moetOverslaan,
           data.duurSeconden
         );
         return res.json({
@@ -2298,7 +2384,7 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      if (state.stapPoging === 1) {
+      if (state.stapPoging === 1 && heeftVasteFeedback) {
         const tokenDebug = logLokaalGeenTokens(
           `Grammatica-stap-${state.huidigeStap}-db-cache`,
           "CACHE_FOUT"
@@ -2322,8 +2408,10 @@ app.post("/api/chat", async (req, res) => {
       }
     }
 
-    // 4. POGING 1 -> AI geeft alleen {"goed":bool, "offTopic":bool}
-    if (state.stapPoging === 1) {
+    // 4. POGING 1 (alleen als feedback_X is ingevuld!) -> AI geeft alleen {"goed":bool, "offTopic":bool}
+    //    LET OP: als feedback_X leeg is (!heeftVasteFeedback), slaan we deze stap over en gaan we
+    //    direct naar punt 5 zodat we maar 1 AI-call doen i.p.v. 2!
+    if (state.stapPoging === 1 && heeftVasteFeedback) {
       const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
       if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
@@ -2368,15 +2456,15 @@ app.post("/api/chat", async (req, res) => {
       }
 
       if (isGoed) {
-        state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
-        state.stapWaarden[String(state.huidigeStap)] = userMsg;
-        if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
+        const moetOverslaan = slaStapAntwoordOp(state, huidigeStapObj, userMsg, volgendeStapObj);
 
         const vervolg = await bouwVervolgNaStap(
           state,
           huidigItem,
           kiesReactie(REACTIES_GOED),
-          volgendeStapObj,
+          plan,
+          stapIndex,
+          moetOverslaan,
           data.duurSeconden
         );
         return res.json({
@@ -2408,7 +2496,7 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // 5. POGING 2 -> AI geeft {"goed":bool, "offTopic":bool, "stapAntwoord":str, "uitleg":str}
+    // 5. POGING 2 (of direct bij lege feedback_X!) -> AI geeft {"goed":bool, "offTopic":bool, "stapAntwoord":str, "uitleg":str}
     const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
     if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
@@ -2453,15 +2541,15 @@ app.post("/api/chat", async (req, res) => {
     }
 
     if (isGoed) {
-      state.stapAntwoorden.push(`${stapLabelVoorAi}: ${userMsg}`);
-      state.stapWaarden[String(state.huidigeStap)] = userMsg;
-      if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = userMsg;
+      const moetOverslaan = slaStapAntwoordOp(state, huidigeStapObj, userMsg, volgendeStapObj);
 
       const vervolg = await bouwVervolgNaStap(
         state,
         huidigItem,
         kiesReactie(REACTIES_GOED),
-        volgendeStapObj,
+        plan,
+        stapIndex,
+        moetOverslaan,
         data.duurSeconden
       );
       return res.json({
@@ -2474,13 +2562,23 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // Poging 2 fout -> stapAntwoord opslaan voor latere [stap X]-tags + uitleg tonen + door!
+    // Fout zonder feedback_X (stapPoging === 1) óf fout op poging 2 -> fout loggen als hij nog niet gelogd was
+    if (!state.inHerhaalronde && state.stapPoging === 1) {
+      state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
+      await updateLogboekSessie(state, data.duurSeconden, false);
+    }
+
+    // stapAntwoord opslaan voor latere [stap X]-tags + kijken of volgende stap ("geen"/"niet") overgeslagen moet worden
     const stapAntwoord = String(aiRes.data.stapAntwoord || "").trim();
+    let moetOverslaan = false;
     if (stapAntwoord) {
-      state.stapAntwoorden.push(`${stapLabelVoorAi}: ${stapAntwoord} (uitgelegd)`);
-      state.stapWaarden[String(state.huidigeStap)] = stapAntwoord;
-      if (huidigeStapObj.label) state.stapWaarden[huidigeStapObj.label.toLowerCase()] = stapAntwoord;
+      moetOverslaan = slaStapAntwoordOp(state, huidigeStapObj, stapAntwoord, volgendeStapObj);
+      // Markeer in stapAntwoorden voor AI-context dat deze stap is uitgelegd
+      if (state.stapAntwoorden.length > 0) {
+        state.stapAntwoorden[state.stapAntwoorden.length - 1] += " (uitgelegd)";
+      }
     } else {
+      const stapLabelVoorAi = huidigeStapObj.label || `Stap ${state.huidigeStap}`;
       state.stapAntwoorden.push(`${stapLabelVoorAi}: (uitgelegd)`);
     }
 
@@ -2494,7 +2592,9 @@ app.post("/api/chat", async (req, res) => {
       state,
       huidigItem,
       uitlegTekst,
-      volgendeStapObj,
+      plan,
+      stapIndex,
+      moetOverslaan,
       data.duurSeconden
     );
     return res.json({
