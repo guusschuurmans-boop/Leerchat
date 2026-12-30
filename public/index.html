@@ -2704,7 +2704,7 @@
           ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
           : isBezig
           ? `<span class="badge badge-mid">⏸️ Niet afgemaakt</span>`
-          : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score (1x goed): ${escapeHtml(ses.score || "-")}</span>`;
+          : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score (In 1x goed): ${escapeHtml(ses.score || "-")}</span>`;
 
         const onderdeelDisplay = getOnderdeelDisplayLabel(ses);
 
