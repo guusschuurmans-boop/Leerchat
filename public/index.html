@@ -99,77 +99,33 @@
     .chat-input-row button:disabled { background: #cbd5e1; cursor: not-allowed; }
     .round-finished-bar { background: #dcfce7; border: 1px solid #86efac; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; font-weight: 600; color: #166534; }
 
-    /* LUISTERVAARDIGHEID */
-    .luister-player-box {
-      background: var(--primary-light);
-      border: 2px solid #99f6e4;
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 14px;
-    }
+    /* LUISTERVAARDIGHEID BATCH-RONDEN */
+    .luister-player-box { background: var(--primary-light); border: 2px solid #99f6e4; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
     .luister-player-title { font-size: 0.9rem; font-weight: 700; color: var(--primary); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .luister-player-hint { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; }
     .luister-audio { width: 100%; height: 40px; }
-    .luister-questions-scroll {
-      max-height: 460px;
-      overflow-y: auto;
-      padding-right: 4px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      -webkit-user-select: none;
-      -moz-user-select: none;
-      user-select: none;
-    }
-    .luister-q-card {
-      background: #f8fafc;
-      border: 1.5px solid var(--border);
-      border-radius: 12px;
-      padding: 15px;
-      transition: border-color 0.2s;
-    }
+    .luister-round-banner { background: #f1f5f9; border-left: 4px solid var(--primary); padding: 11px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.88rem; font-weight: 600; color: var(--text); }
+    .luister-questions-scroll { max-height: 480px; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; -webkit-user-select: none; -moz-user-select: none; user-select: none; }
+    .luister-q-card { background: #f8fafc; border: 1.5px solid var(--border); border-radius: 12px; padding: 15px; }
     .luister-q-card.q-done-good { border-color: #86efac; background: #f0fdf4; }
-    .luister-q-card.q-done-fail { border-color: #fecaca; background: #fef2f2; }
+    .luister-q-card.q-done-fail { border-color: #fca5a5; background: #fef2f2; }
     .luister-q-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
     .luister-q-num { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
     .luister-q-text { font-size: 0.98rem; font-weight: 700; margin-bottom: 12px; line-height: 1.4; }
     .luister-options { display: flex; flex-direction: column; gap: 8px; }
-    .luister-opt-btn {
-      width: 100%;
-      text-align: left;
-      background: white;
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 13px;
-      font-size: 0.92rem;
-      font-weight: 500;
-      color: var(--text);
-      cursor: pointer;
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      transition: all 0.15s;
-    }
+    .luister-opt-btn { width: 100%; text-align: left; background: white; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 13px; font-size: 0.92rem; font-weight: 500; color: var(--text); cursor: pointer; display: flex; align-items: flex-start; gap: 10px; transition: all 0.15s; }
     .luister-opt-btn:hover:not(:disabled) { border-color: #5eead4; background: #f8fffe; }
-    .luister-opt-btn:disabled { cursor: not-allowed; opacity: 0.72; }
-    .luister-opt-letter { font-weight: 700; color: var(--primary); min-width: 20px; }
-    .luister-opt-btn.opt-wrong { border-color: #fca5a5; background: #fee2e2; color: #991b1b; opacity: 1; }
-    .luister-opt-btn.opt-wrong .luister-opt-letter { color: #991b1b; }
-    .luister-opt-btn.opt-correct { border-color: #4ade80; background: #dcfce7; color: #166534; font-weight: 700; opacity: 1; }
-    .luister-opt-btn.opt-correct .luister-opt-letter { color: #166534; }
-    .luister-feedback {
-      margin-top: 12px;
-      padding: 11px 13px;
-      border-radius: 10px;
-      font-size: 0.88rem;
-      line-height: 1.5;
-    }
-    .luister-fb-audio { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
-    .luister-fb-text { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
-    .luister-fb-good { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
-    .luister-fb-final { background: #fee2e2; border: 1px solid #fca5a5; color: #7f1d1d; }
+    .luister-opt-btn.opt-selected { border-color: var(--primary); background: var(--primary-light); color: var(--primary); font-weight: 700; }
+    .luister-opt-btn.opt-wrong { border-color: #fca5a5; background: #fee2e2; color: #991b1b; }
+    .luister-opt-btn.opt-correct { border-color: #4ade80; background: #dcfce7; color: #166534; font-weight: 700; }
+    .luister-opt-btn:disabled { cursor: not-allowed; opacity: 0.8; }
+    .luister-opt-letter { font-weight: 700; color: inherit; min-width: 20px; }
+    .luister-hint-section { margin-top: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; }
+    .luister-hint-audio { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 0.86rem; }
+    .luister-hint-text { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 0.86rem; }
     .luister-line { margin-top: 6px; padding: 6px 9px; background: white; border-radius: 8px; border: 1px solid #dbeafe; color: var(--text); }
     .luister-highlight { background: #fef08a; padding: 1px 3px; border-radius: 4px; font-weight: 700; }
+    .luister-explanation-box { margin-top: 10px; padding: 10px 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #7f1d1d; font-size: 0.88rem; line-height: 1.45; }
 
     /* DASHBOARD */
     .dash-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
@@ -186,18 +142,7 @@
     .pill-btn.active { background: var(--primary); border-color: var(--primary); color: white; }
     .pill-btn.pill-empty:not(.active) { opacity: 0.55; }
     .filter-hint { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
-    .time-filter-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      background: white;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 14px;
-      margin-bottom: 16px;
-    }
+    .time-filter-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: white; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; }
     .time-filter-label { font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
     .time-filter-bar .pill-btn { padding: 5px 12px; font-size: 0.83rem; }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
@@ -217,35 +162,9 @@
     .bar-label-row { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; gap: 8px; }
     .bar-track { height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, #0f766e, #14b8a6); border-radius: 999px; }
-    .step-tooltip {
-      display: none;
-      position: absolute;
-      bottom: calc(100% + 6px);
-      left: 0;
-      z-index: 30;
-      background: #0f172a;
-      color: #ffffff;
-      padding: 8px 11px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      line-height: 1.45;
-      min-width: 190px;
-      max-width: 310px;
-      box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22);
-      pointer-events: none;
-    }
-    @media (hover: hover) {
-      .bar-item.interactive:hover .step-tooltip { display: block; }
-    }
+    .step-tooltip { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; background: #0f172a; color: #ffffff; padding: 8px 11px; border-radius: 8px; font-size: 0.8rem; line-height: 1.45; min-width: 190px; max-width: 310px; box-shadow: 0 10px 20px rgba(15, 23, 42, 0.22); pointer-events: none; }
+    @media (hover: hover) { .bar-item.interactive:hover .step-tooltip { display: block; } }
     .bar-item.open .step-tooltip { display: block; }
-    @media (max-width: 700px) {
-      .bar-item.open .step-tooltip {
-        position: static;
-        margin-top: 8px;
-        max-width: 100%;
-        box-shadow: none;
-      }
-    }
     .step-tooltip-title { font-weight: 700; color: #5eead4; margin-bottom: 4px; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; }
     .attention-group-label { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 10px 0 6px; }
     .attention-group-label:first-child { margin-top: 0; }
@@ -436,8 +355,12 @@
           <div class="luister-player-title">
             <span>&#127911; Het volledige gesprek</span>
           </div>
-          <div class="luister-player-hint">Luister eerst het hele gesprek af. Je kunt de vragen hieronder alvast doorlezen.</div>
+          <div class="luister-player-hint">Luister eerst het hele gesprek af. Vul daaronder de vragen in.</div>
           <audio id="luisterMainAudio" class="luister-audio" controls controlsList="nodownload"></audio>
+        </div>
+
+        <div id="luisterRoundBanner" class="luister-round-banner">
+          Ronde 1: Beantwoord alle 5 de vragen en klik onderaan op 'Antwoorden controleren'.
         </div>
 
         <div id="luisterError" class="error-msg"></div>
@@ -448,6 +371,10 @@
         </div>
 
         <div id="luisterQuestionsList" class="luister-questions-scroll"></div>
+
+        <div style="margin-top: 10px;">
+          <button id="luisterActionBtn" class="btn-primary" type="button" disabled>Antwoorden controleren (0/5)</button>
+        </div>
       </div>
 
       <!-- 4. DOCENT-DASHBOARD -->
@@ -610,9 +537,6 @@
   </div>
 
   <script>
-    // =========================================================================
-    // AUTOMATISCHE SCHOOL-HERKENNING UIT URL (bijv. leerchat.nl/dns -> "dns")
-    // =========================================================================
     const pathParts = window.location.pathname.split("/").filter(Boolean);
     const SCHOOL_SLUG = (pathParts[0] || "dns").toLowerCase();
 
@@ -662,9 +586,12 @@
       isRoundFinished: false,
       isAiBusy: false,
 
+      // Luistervaardigheid state
       luisterSessionId: null,
       luisterSessionToken: null,
-      luisterQuestions: [],
+      luisterRound: 1,
+      luisterCurrentQuestions: [],
+      luisterSelectedAnswers: {},
 
       dashData: null,
       dashVak: null,
@@ -755,11 +682,13 @@
     const luisterSubtitle = document.getElementById("luisterSubtitle");
     const luisterBackBtn = document.getElementById("luisterBackBtn");
     const luisterMainAudio = document.getElementById("luisterMainAudio");
+    const luisterRoundBanner = document.getElementById("luisterRoundBanner");
     const luisterError = document.getElementById("luisterError");
     const luisterFinishedBar = document.getElementById("luisterFinishedBar");
     const luisterFinishedText = document.getElementById("luisterFinishedText");
     const luisterFinishedNewBtn = document.getElementById("luisterFinishedNewBtn");
     const luisterQuestionsList = document.getElementById("luisterQuestionsList");
+    const luisterActionBtn = document.getElementById("luisterActionBtn");
 
     const dashLastUpdated = document.getElementById("dashLastUpdated");
     const refreshDashBtn = document.getElementById("refreshDashBtn");
@@ -805,35 +734,16 @@
     });
 
     // =========================================================================
-    // ANTI-PLAKKEN, ANTI-KOPIËREN & WEGKLIK-TELLER
+    // ANTI-PLAKKEN & WEGKLIK-TELLER
     // =========================================================================
     function showCopyPasteNotice(msg) {
       chatError.textContent = msg;
-      setTimeout(() => {
-        if (chatError.textContent === msg) chatError.textContent = "";
-      }, 3000);
+      setTimeout(() => { if (chatError.textContent === msg) chatError.textContent = ""; }, 3000);
     }
-
-    chatInput.addEventListener("paste", (e) => {
-      e.preventDefault();
-      showCopyPasteNotice("Plakken is uitgeschakeld — typ je antwoord zelf in.");
-    });
-    chatInput.addEventListener("drop", (e) => e.preventDefault());
-    chatInput.addEventListener("copy", (e) => {
-      e.preventDefault();
-      showCopyPasteNotice("Kopiëren is uitgeschakeld in de oefenchat.");
-    });
-    chatInput.addEventListener("cut", (e) => e.preventDefault());
-
-    chatMessages.addEventListener("copy", (e) => {
-      e.preventDefault();
-      showCopyPasteNotice("Kopiëren is uitgeschakeld in de oefenchat.");
-    });
-    chatMessages.addEventListener("cut", (e) => e.preventDefault());
-    chatMessages.addEventListener("contextmenu", (e) => e.preventDefault());
-
+    chatInput.addEventListener("paste", (e) => { e.preventDefault(); showCopyPasteNotice("Plakken is uitgeschakeld."); });
+    chatInput.addEventListener("copy", (e) => { e.preventDefault(); showCopyPasteNotice("Kopiëren is uitgeschakeld."); });
+    chatMessages.addEventListener("copy", (e) => { e.preventDefault(); showCopyPasteNotice("Kopiëren is uitgeschakeld."); });
     luisterQuestionsList.addEventListener("copy", (e) => e.preventDefault());
-    luisterQuestionsList.addEventListener("contextmenu", (e) => e.preventDefault());
 
     function registerPageLeave() {
       const inOefening = !chatView.classList.contains("hidden") || !luisterView.classList.contains("hidden");
@@ -858,8 +768,6 @@
           state.storageBaseUrl = info.storageBaseUrl || "";
           document.title = `Leerchat • ${info.naam}`;
           loginSchoolHint.textContent = `Welkom bij ${info.naam}. Vul jouw persoonlijke inlogcode in om te beginnen.`;
-        } else {
-          loginSchoolHint.textContent = "Vul jouw persoonlijke inlogcode in om te beginnen.";
         }
       } catch (e) {}
 
@@ -905,10 +813,7 @@
     }
 
     function stopDashAutoRefresh() {
-      if (state.dashTimer) {
-        clearInterval(state.dashTimer);
-        state.dashTimer = null;
-      }
+      if (state.dashTimer) { clearInterval(state.dashTimer); state.dashTimer = null; }
     }
 
     function startDashAutoRefresh() {
@@ -945,10 +850,9 @@
 
     function updateHeaderForUser(inDashboard) {
       userBadge.classList.remove("hidden");
-      displayUserInfo.textContent =
-        state.rol === "Docent"
-          ? `Docent: ${state.naam}`
-          : `${state.naam}${state.klas ? " (" + state.klas + ")" : ""}`;
+      displayUserInfo.textContent = state.rol === "Docent"
+        ? `Docent: ${state.naam}`
+        : `${state.naam}${state.klas ? " (" + state.klas + ")" : ""}`;
 
       if (state.rol === "Docent") {
         switchModeBtn.classList.remove("hidden");
@@ -1088,9 +992,6 @@
           state.selectedJaar = null;
           state.selectedPeriode = null;
           state.selectedOnderdeel = null;
-          state.selectedHoofdstukken = [];
-          state.selectedOnderwerpen = [];
-          state.selectedLuisterLes = null;
           renderVakken();
           renderJaren();
           revealStep(stepJaar);
@@ -1117,9 +1018,6 @@
           state.selectedJaar = jaar;
           state.selectedPeriode = null;
           state.selectedOnderdeel = null;
-          state.selectedHoofdstukken = [];
-          state.selectedOnderwerpen = [];
-          state.selectedLuisterLes = null;
           renderJaren();
           renderPeriodes();
           revealStep(stepPeriode);
@@ -1144,9 +1042,6 @@
         btn.addEventListener("click", () => {
           state.selectedPeriode = periode;
           state.selectedOnderdeel = null;
-          state.selectedHoofdstukken = [];
-          state.selectedOnderwerpen = [];
-          state.selectedLuisterLes = null;
           renderPeriodes();
           renderOnderdelen();
           revealStep(stepOnderdeel);
@@ -1164,28 +1059,13 @@
 
       const opties = [];
       if (state.selectedPeriode.woordjes) {
-        opties.push({
-          id: "woordjes",
-          naam: "Woordjes",
-          icon: "🗣️",
-          sub: `${state.selectedPeriode.woordjes.hoofdstukken.length} hoofdstuk(ken)`
-        });
+        opties.push({ id: "woordjes", naam: "Woordjes", icon: "🗣️", sub: `${state.selectedPeriode.woordjes.hoofdstukken.length} hst.` });
       }
       if (state.selectedPeriode.grammatica) {
-        opties.push({
-          id: "grammatica",
-          naam: "Grammatica",
-          icon: "✍️",
-          sub: `${state.selectedPeriode.grammatica.onderwerpen.length} onderwerp(en)`
-        });
+        opties.push({ id: "grammatica", naam: "Grammatica", icon: "✍️", sub: `${state.selectedPeriode.grammatica.onderwerpen.length} ond.` });
       }
       if (state.selectedPeriode.luistervaardigheid) {
-        opties.push({
-          id: "luistervaardigheid",
-          naam: "Luistervaardigheid",
-          icon: "🎧",
-          sub: `${state.selectedPeriode.luistervaardigheid.lessen.length} les(sen)`
-        });
+        opties.push({ id: "luistervaardigheid", naam: "Luistervaardigheid", icon: "🎧", sub: `${state.selectedPeriode.luistervaardigheid.lessen.length} les(sen)` });
       }
 
       opties.forEach((opt) => {
@@ -1193,11 +1073,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `option-card ${isSelected ? "selected" : ""}`;
-        btn.innerHTML = `
-          <span style="font-size:1.5rem">${opt.icon}</span>
-          <span>${opt.naam}</span>
-          <span class="option-sub">${opt.sub}</span>
-        `;
+        btn.innerHTML = `<span style="font-size:1.5rem">${opt.icon}</span><span>${opt.naam}</span><span class="option-sub">${opt.sub}</span>`;
         btn.addEventListener("click", () => {
           state.selectedOnderdeel = opt.id;
           renderOnderdelen();
@@ -1267,9 +1143,7 @@
       const vakNaam = state.selectedVak ? state.selectedVak.naam : "Doeltaal";
       const vakLow = vakNaam.toLowerCase();
       if (vakLow.includes("latijn") || vakLow.includes("grieks")) {
-        richtingSelect.innerHTML = `
-          <option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>
-        `;
+        richtingSelect.innerHTML = `<option value="DOEL-NL">${escapeHtml(vakNaam)} &rarr; Nederlands</option>`;
       } else {
         richtingSelect.innerHTML = `
           <option value="NL-DOEL">Nederlands &rarr; ${escapeHtml(vakNaam)}</option>
@@ -1326,14 +1200,13 @@
     }
 
     // =========================================================================
-    // STARTEN VAN WOORDJES, GRAMMATICA OF LUISTERVAARDIGHEID
+    // STARTEN VAN WOORDJES & GRAMMATICA
     // =========================================================================
     startWoordjesBtn.addEventListener("click", async () => {
       startWoordjesError.textContent = "";
       startWoordjesBtn.disabled = true;
       startWoordjesBtn.textContent = "Woordjestrainer voorbereiden...";
       const richting = richtingSelect.value;
-      const aantalWoorden = 0;
 
       try {
         const res = await fetch("/api/start-woordjes", {
@@ -1348,7 +1221,7 @@
             periode: state.selectedPeriode.naam,
             hoofdstukken: state.selectedHoofdstukken,
             richting,
-            aantalWoorden
+            aantalWoorden: 0
           })
         });
         const data = await res.json();
@@ -1361,10 +1234,9 @@
         state.chatRichting = richting;
         state.chatHistory = data.history;
 
-        const richtingTekst = formatRichtingLabel(richting, state.selectedVak.naam);
         openChatView(
           `${state.selectedVak.naam} — ${state.selectedHoofdstukken.join(", ")}`,
-          `${richtingTekst} • ${data.words.length} woordjes`,
+          `${formatRichtingLabel(richting, state.selectedVak.naam)} • ${data.words.length} woordjes`,
           data.reply
         );
       } catch (err) {
@@ -1379,7 +1251,6 @@
       startGrammaticaError.textContent = "";
       startGrammaticaBtn.disabled = true;
       startGrammaticaBtn.textContent = "Grammaticatrainer voorbereiden...";
-      const aantalVragen = Number(aantalVragenSelect.value);
 
       try {
         const res = await fetch("/api/start-grammatica", {
@@ -1393,7 +1264,7 @@
             jaar: state.selectedJaar.naam,
             periode: state.selectedPeriode.naam,
             onderwerpen: state.selectedOnderwerpen,
-            aantalVragen
+            aantalVragen: Number(aantalVragenSelect.value)
           })
         });
         const data = await res.json();
@@ -1419,13 +1290,14 @@
       }
     });
 
+    // =========================================================================
+    // STARTEN & DRAAIEN VAN LUISTERVAARDIGHEID (3 BATCHED RONDES)
+    // =========================================================================
     startLuisterBtn.addEventListener("click", async () => {
       if (!state.selectedLuisterLes) return;
       startLuisterError.textContent = "";
       startLuisterBtn.disabled = true;
-      startLuisterBtn.textContent = state.selectedLuisterLes.audioKlaar
-        ? "Luisteroefening openen..."
-        : "Audio voorbereiden (eerste keer ~5 sec)...";
+      startLuisterBtn.textContent = "Luisteroefening openen...";
 
       try {
         const res = await fetch("/api/start-luistervaardigheid", {
@@ -1446,10 +1318,12 @@
           startLuisterError.textContent = data.error || "Kon de luisterles niet starten.";
           return;
         }
-        state.selectedLuisterLes.audioKlaar = true;
+
         state.luisterSessionId = data.sessionId;
         state.luisterSessionToken = data.sessionToken;
-        state.luisterQuestions = data.questions || [];
+        state.luisterRound = 1;
+        state.luisterCurrentQuestions = data.questions || [];
+        state.luisterSelectedAnswers = {};
         openLuisterView(data);
       } catch (err) {
         startLuisterError.textContent = "Verbinding met de server mislukt.";
@@ -1459,9 +1333,6 @@
       }
     });
 
-    // =========================================================================
-    // LUISTERVAARDIGHEID WEERGAVE & 3-STAPPEN FEEDBACK
-    // =========================================================================
     function openLuisterView(data) {
       stopDashAutoRefresh();
       hideAllViews();
@@ -1483,50 +1354,7 @@
       luisterMainAudio.src = data.fullAudioUrl || "";
       luisterMainAudio.load();
 
-      renderLuisterQuestions(data.questions || []);
-    }
-
-    function renderLuisterQuestions(questions) {
-      luisterQuestionsList.innerHTML = "";
-      const letters = ["A", "B", "C", "D"];
-
-      questions.forEach((q, idx) => {
-        const card = document.createElement("div");
-        card.className = "luister-q-card";
-        card.id = `luisterCard_${q.id}`;
-        card.dataset.done = "0";
-        card.dataset.busy = "0";
-
-        const optsHtml = (q.options || [])
-          .map(
-            (opt, oIdx) => `
-              <button type="button" class="luister-opt-btn" data-opt-idx="${oIdx}">
-                <span class="luister-opt-letter">${letters[oIdx] || oIdx + 1})</span>
-                <span>${escapeHtml(opt)}</span>
-              </button>
-            `
-          )
-          .join("");
-
-        card.innerHTML = `
-          <div class="luister-q-head">
-            <span class="luister-q-num">Vraag ${idx + 1} van ${questions.length}</span>
-            <span id="luisterBadge_${q.id}" class="badge badge-neutral">Kies een antwoord</span>
-          </div>
-          <div class="luister-q-text">${escapeHtml(q.question)}</div>
-          <div class="luister-options">${optsHtml}</div>
-          <div id="luisterFb_${q.id}" class="hidden"></div>
-        `;
-
-        card.querySelectorAll(".luister-opt-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const optIdx = Number(btn.dataset.optIdx);
-            submitLuisterAnswer(q.id, optIdx, btn, card);
-          });
-        });
-
-        luisterQuestionsList.appendChild(card);
-      });
+      setupLuisterRound1(data.questions || []);
     }
 
     function highlightTextSafe(rawText, snippets) {
@@ -1538,144 +1366,282 @@
 
       cleanSnippets.forEach((snip) => {
         const escSnip = escapeHtml(snip).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const re = new RegExp(`(${escSnip})`, "gi");
-        html = html.replace(re, `<mark class="luister-highlight">$1</mark>`);
+        html = html.replace(new RegExp(`(${escSnip})`, "gi"), `<mark class="luister-highlight">$1</mark>`);
       });
       return html;
     }
 
-    async function submitLuisterAnswer(qId, optIdx, clickedBtn, card) {
-      if (card.dataset.done === "1" || card.dataset.busy === "1" || clickedBtn.disabled) return;
+    function updateLuisterActionButton(totalNeeded, roundLabel) {
+      const answeredCount = Object.keys(state.luisterSelectedAnswers).length;
+      luisterActionBtn.textContent = `${roundLabel} (${answeredCount}/${totalNeeded} ingevuld)`;
+      luisterActionBtn.disabled = answeredCount < totalNeeded || state.isRoundFinished;
+    }
+
+    // --- RONDE 1 ---
+    function setupLuisterRound1(questions) {
+      state.luisterRound = 1;
+      state.luisterCurrentQuestions = questions;
+      state.luisterSelectedAnswers = {};
+      luisterRoundBanner.textContent = "Ronde 1: Beantwoord alle 5 de vragen en klik onderaan op 'Antwoorden controleren'.";
+      renderQuestionsBatch(questions, 1);
+      updateLuisterActionButton(questions.length, "Antwoorden controleren");
+
+      luisterActionBtn.onclick = async () => {
+        submitLuisterRound1();
+      };
+    }
+
+    async function submitLuisterRound1() {
       luisterError.textContent = "";
-      card.dataset.busy = "1";
-
-      const allBtns = Array.from(card.querySelectorAll(".luister-opt-btn"));
-      allBtns.forEach((b) => { b.disabled = true; });
-
-      const badge = document.getElementById(`luisterBadge_${qId}`);
-      const fbBox = document.getElementById(`luisterFb_${qId}`);
+      luisterActionBtn.disabled = true;
+      luisterActionBtn.textContent = "Controleren...";
       const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
-      const letters = ["A", "B", "C", "D"];
 
       try {
-        const res = await fetch("/api/luister-antwoord", {
+        const res = await fetch("/api/luister-ronde1", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             school: SCHOOL_SLUG,
-            code: state.code,
-            sessionId: state.luisterSessionId,
             sessionToken: state.luisterSessionToken,
-            questionId: qId,
-            selectedOptionIndex: optIdx,
+            answers: state.luisterSelectedAnswers,
             duurSeconden,
             weggeklikt: state.leaveCount
           })
         });
         const data = await res.json();
         if (!data.ok) {
-          luisterError.textContent = data.error || "Kon je antwoord niet controleren.";
-          allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
-          card.dataset.busy = "0";
+          luisterError.textContent = data.error || "Fout bij controleren.";
+          luisterActionBtn.disabled = false;
           return;
         }
 
-        if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
+        state.luisterSessionToken = data.sessionToken;
 
-        if (data.goed) {
-          card.dataset.done = "1";
-          card.classList.add("q-done-good");
-          clickedBtn.classList.add("opt-correct");
-          badge.className = "badge badge-good";
-          badge.textContent = data.poging === 1 ? "✓ In 1x goed" : "✓ Goed";
-          fbBox.className = "luister-feedback luister-fb-good fade-in";
-          fbBox.innerHTML = `<strong>&#10003; Goed zo!</strong> ${escapeHtml(data.explanation || "")}`;
-        } else if (data.stap === 1) {
-          clickedBtn.classList.add("opt-wrong");
-          clickedBtn.dataset.eliminated = "1";
-          badge.className = "badge badge-mid";
-          badge.textContent = "Poging 2 (audiohint)";
-          fbBox.className = "luister-feedback luister-fb-audio fade-in";
-
-          if (data.hintAudioUrl) {
-            fbBox.innerHTML = `
-              <div><strong>&#127911; Nog niet goed!</strong> Luister nog eens goed naar dit fragment uit het gesprek:</div>
-              <audio class="luister-audio" style="margin-top:8px;" controls controlsList="nodownload" src="${escapeHtml(data.hintAudioUrl)}"></audio>
-              <div class="luister-hint-status" style="margin-top:6px; font-size:0.8rem; font-weight:600;">Klik eerst op &#9654; hierboven om het fragment te beluisteren, daarna kun je opnieuw kiezen.</div>
-            `;
-            const hintAudio = fbBox.querySelector("audio");
-            const statusEl = fbBox.querySelector(".luister-hint-status");
-            let unlocked = false;
-            const unlockButtons = () => {
-              if (unlocked) return;
-              unlocked = true;
-              allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
-              if (statusEl) statusEl.textContent = "Je kunt nu opnieuw een antwoord kiezen!";
-            };
-
-            hintAudio.addEventListener("play", () => {
-              try { luisterMainAudio.pause(); } catch (e) {}
-              setTimeout(unlockButtons, 1500);
-            });
-            hintAudio.addEventListener("ended", unlockButtons);
-            hintAudio.addEventListener("error", unlockButtons);
-          } else {
-            fbBox.innerHTML = `<strong>Nog niet goed!</strong> Probeer het nog eens.`;
-            allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
-          }
-        } else if (data.stap === 2) {
-          clickedBtn.classList.add("opt-wrong");
-          clickedBtn.dataset.eliminated = "1";
-          badge.className = "badge badge-mid";
-          badge.textContent = "Poging 3 (tekststeun)";
-          fbBox.className = "luister-feedback luister-fb-text fade-in";
-
-          const linesHtml = (data.hintLines || [])
-            .map(
-              (ln) =>
-                `<div class="luister-line"><strong>${escapeHtml(ln.speakerName)}:</strong> ${highlightTextSafe(ln.text, data.highlightSnippets)}</div>`
-            )
-            .join("");
-
-          fbBox.innerHTML = `
-            <div><strong>&#128221; Nog niet helemaal goed.</strong> Lees dit stukje uit het gesprek mee:</div>
-            ${linesHtml}
-          `;
-          allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
-        } else {
-          // Stap 3: 3x fout -> juiste antwoord + uitleg
-          card.dataset.done = "1";
-          card.classList.add("q-done-fail");
-          clickedBtn.classList.add("opt-wrong");
-          const correctBtn = allBtns[Number(data.correctOptionIndex)];
-          if (correctBtn) correctBtn.classList.add("opt-correct");
-
-          badge.className = "badge badge-low";
-          badge.textContent = "Uitleg bekeken";
-          fbBox.className = "luister-feedback luister-fb-final fade-in";
-          const juisteLetter = letters[Number(data.correctOptionIndex)] || "";
-          fbBox.innerHTML = `<strong>Helaas! Het juiste antwoord is ${juisteLetter}.</strong> ${escapeHtml(data.explanation || "")}`;
+        if (data.alleGoed) {
+          finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
+          return;
         }
 
-        if (data.afgerond) {
-          state.isRoundFinished = true;
-          luisterFinishedText.textContent = `✓ Luisteroefening afgerond! Je had ${data.eersteKeerGoed} van de ${data.totaalVragen} vragen in één keer goed.`;
-          luisterFinishedBar.classList.remove("hidden");
-          luisterFinishedBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }
+        // Fout(en) in ronde 1 -> door naar ronde 2!
+        setupLuisterRound2(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
-        luisterError.textContent = "Verbinding verbroken. Probeer je keuze nog eens aan te klikken.";
-        allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
-      } finally {
-        card.dataset.busy = "0";
+        luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        luisterActionBtn.disabled = false;
       }
+    }
+
+    // --- RONDE 2 ---
+    function setupLuisterRound2(wrongQuestions, scoreRonde1, total) {
+      state.luisterRound = 2;
+      state.luisterCurrentQuestions = wrongQuestions;
+      state.luisterSelectedAnswers = {};
+
+      luisterRoundBanner.innerHTML = `<strong>Ronde 2 (Audiofragmenten):</strong> Je had ${scoreRonde1} van de ${total} vragen in 1x goed. Luister bij de overgebleven ${wrongQuestions.length} vraag/vragen naar het fragment en kies opnieuw!`;
+      renderQuestionsBatch(wrongQuestions, 2);
+      updateLuisterActionButton(wrongQuestions.length, "Ronde 2 controleren");
+
+      luisterActionBtn.onclick = async () => {
+        submitLuisterRound2();
+      };
+      luisterRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function submitLuisterRound2() {
+      luisterError.textContent = "";
+      luisterActionBtn.disabled = true;
+      luisterActionBtn.textContent = "Ronde 2 controleren...";
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      try {
+        const res = await fetch("/api/luister-ronde2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            sessionToken: state.luisterSessionToken,
+            answers: state.luisterSelectedAnswers,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          luisterError.textContent = data.error || "Fout bij controleren.";
+          luisterActionBtn.disabled = false;
+          return;
+        }
+
+        state.luisterSessionToken = data.sessionToken;
+
+        if (data.alleGoed) {
+          finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
+          return;
+        }
+
+        // Nog vragen over -> door naar ronde 3!
+        setupLuisterRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
+      } catch (err) {
+        luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        luisterActionBtn.disabled = false;
+      }
+    }
+
+    // --- RONDE 3 ---
+    function setupLuisterRound3(stillWrongQuestions, scoreRonde1, total) {
+      state.luisterRound = 3;
+      state.luisterCurrentQuestions = stillWrongQuestions;
+      state.luisterSelectedAnswers = {};
+
+      luisterRoundBanner.innerHTML = `<strong>Ronde 3 (Tekststeun):</strong> Bijna! Lees bij de laatste ${stillWrongQuestions.length} vraag/vragen het tekstfragment mee en kies je definitieve antwoord.`;
+      renderQuestionsBatch(stillWrongQuestions, 3);
+      updateLuisterActionButton(stillWrongQuestions.length, "Ronde 3 controleren");
+
+      luisterActionBtn.onclick = async () => {
+        submitLuisterRound3();
+      };
+      luisterRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function submitLuisterRound3() {
+      luisterError.textContent = "";
+      luisterActionBtn.disabled = true;
+      luisterActionBtn.textContent = "Ronde 3 controleren...";
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      try {
+        const res = await fetch("/api/luister-ronde3", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            sessionToken: state.luisterSessionToken,
+            answers: state.luisterSelectedAnswers,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          luisterError.textContent = data.error || "Fout bij controleren.";
+          luisterActionBtn.disabled = false;
+          return;
+        }
+
+        // Toon uitleg direct bij de foute vragen
+        const letters = ["A", "B", "C", "D"];
+        Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
+          const card = document.getElementById(`luisterCard_${qId}`);
+          if (!card) return;
+
+          const badge = card.querySelector(".luister-q-badge");
+          const allBtns = Array.from(card.querySelectorAll(".luister-opt-btn"));
+          allBtns.forEach((b) => b.disabled = true);
+
+          if (resInfo.goed) {
+            card.classList.add("q-done-good");
+            badge.className = "badge badge-good";
+            badge.textContent = "✓ Goed na het zien van de tekst";
+          } else {
+            card.classList.add("q-done-fail");
+            badge.className = "badge badge-low";
+            badge.textContent = "Fout";
+
+            const correctBtn = allBtns[Number(resInfo.correctOptionIndex)];
+            if (correctBtn) correctBtn.classList.add("opt-correct");
+
+            const expBox = document.createElement("div");
+            expBox.className = "luister-explanation-box fade-in";
+            expBox.innerHTML = `<strong>Juiste antwoord: ${letters[Number(resInfo.correctOptionIndex)] || ""}.</strong> ${escapeHtml(resInfo.explanation || "")}`;
+            card.appendChild(expBox);
+          }
+        });
+
+        finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
+      } catch (err) {
+        luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        luisterActionBtn.disabled = false;
+      }
+    }
+
+    function renderQuestionsBatch(questions, roundNum) {
+      luisterQuestionsList.innerHTML = "";
+      const letters = ["A", "B", "C", "D"];
+
+      questions.forEach((q, idx) => {
+        const card = document.createElement("div");
+        card.className = "luister-q-card fade-in";
+        card.id = `luisterCard_${q.id}`;
+
+        let hintHtml = "";
+        if (roundNum === 2 && q.hintAudioUrl) {
+          hintHtml = `
+            <div class="luister-hint-section luister-hint-audio">
+              <div><strong>&#127911; Audiofragment voor deze vraag:</strong></div>
+              <audio class="luister-audio" style="margin-top:6px;" controls controlsList="nodownload" src="${escapeHtml(q.hintAudioUrl)}"></audio>
+            </div>
+          `;
+        } else if (roundNum === 3 && q.hintLines) {
+          const linesHtml = q.hintLines.map((ln) => `
+            <div class="luister-line"><strong>${escapeHtml(ln.speakerName)}:</strong> ${highlightTextSafe(ln.text, q.highlightSnippets)}</div>
+          `).join("");
+          hintHtml = `
+            <div class="luister-hint-section luister-hint-text">
+              <div><strong>&#128221; Tekstfragment voor deze vraag:</strong></div>
+              ${linesHtml}
+            </div>
+          `;
+        }
+
+        const optsHtml = (q.options || []).map((opt, oIdx) => `
+          <button type="button" class="luister-opt-btn" data-opt-idx="${oIdx}">
+            <span class="luister-opt-letter">${letters[oIdx] || oIdx + 1})</span>
+            <span>${escapeHtml(opt)}</span>
+          </button>
+        `).join("");
+
+        card.innerHTML = `
+          <div class="luister-q-head">
+            <span class="luister-q-num">Vraag ${q.id}</span>
+            <span class="badge badge-neutral luister-q-badge">Nog niet ingevuld</span>
+          </div>
+          <div class="luister-q-text">${escapeHtml(q.question)}</div>
+          ${hintHtml}
+          <div class="luister-options">${optsHtml}</div>
+        `;
+
+        const badge = card.querySelector(".luister-q-badge");
+        const optBtns = card.querySelectorAll(".luister-opt-btn");
+
+        optBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            optBtns.forEach((b) => b.classList.remove("opt-selected"));
+            btn.classList.add("opt-selected");
+            const oIdx = Number(btn.dataset.optIdx);
+            state.luisterSelectedAnswers[q.id] = oIdx;
+            badge.className = "badge badge-neutral";
+            badge.textContent = "Gekozen";
+            updateLuisterActionButton(questions.length, roundNum === 1 ? "Antwoorden controleren" : `Ronde ${roundNum} controleren`);
+          });
+        });
+
+        luisterQuestionsList.appendChild(card);
+      });
+    }
+
+    function finishLuisterExercise(score1eKeer, total) {
+      state.isRoundFinished = true;
+      luisterActionBtn.classList.add("hidden");
+      luisterFinishedText.textContent = `✓ Luisteroefening afgerond! Je officiële score: ${score1eKeer} van de ${total} vragen in 1x goed.`;
+      luisterFinishedBar.classList.remove("hidden");
+      luisterFinishedBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     luisterBackBtn.addEventListener("click", () => showMenu());
     luisterFinishedNewBtn.addEventListener("click", () => showMenu());
 
     // =========================================================================
-    // CHAT VIEW (WOORDJES & GRAMMATICA)
+    // CHAT (WOORDJES & GRAMMATICA)
     // =========================================================================
     function openChatView(title, subtitle, firstAiReply) {
       stopDashAutoRefresh();
@@ -1744,10 +1710,9 @@
       setChatBusy(true);
       const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
 
-      const bezigMet =
-        state.chatMode === "grammatica"
-          ? "Grammatica: " + state.selectedOnderwerpen.join(", ")
-          : "Woordjes: " + state.selectedHoofdstukken.join(", ");
+      const bezigMet = state.chatMode === "grammatica"
+        ? "Grammatica: " + state.selectedOnderwerpen.join(", ")
+        : "Woordjes: " + state.selectedHoofdstukken.join(", ");
 
       try {
         const payload = {
@@ -1832,16 +1797,6 @@
       let safe = escapeHtml(text);
       safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
       safe = safe.replace(/\*(.+?)\*/g, "<em>$1</em>");
-
-      safe = safe.replace(/\[PLAATJE:\s*([^\]]+?)\s*\]/gi, (match, filename) => {
-        const cleanName = filename.replace(/[^a-zA-Z0-9._\-\/ ]/g, "").trim();
-        if (!cleanName || cleanName.includes("..")) return "";
-        const src = state.storageBaseUrl
-          ? `${state.storageBaseUrl}/${encodeURIComponent(cleanName).replace(/%2F/g, "/")}`
-          : cleanName;
-        return `<img src="${src}" alt="Uitleg afbeelding" class="chat-img" onload="const box=document.getElementById('chatMessages'); if(box) box.scrollTop=box.scrollHeight;" onerror="this.style.border='2px dashed #ef4444'; this.alt='Afbeelding niet gevonden in Supabase bucket plaatjes: ${cleanName}';" />`;
-      });
-
       safe = safe.replace(/\n/g, "<br>");
       return safe;
     }
@@ -1851,7 +1806,7 @@
     }
 
     // =========================================================================
-    // DOCENT-DASHBOARD
+    // DOCENT-DASHBOARD (AANGEPAST MET FIXED KLAS-FILTER & 3 EXACTE LUISTER-STATISTIEKEN)
     // =========================================================================
     function extractYearNum(str) {
       const m = String(str || "").match(/\d/);
@@ -1867,27 +1822,17 @@
 
     function formatShortDatum(datumStr) {
       const raw = String(datumStr || "").trim();
-      if (!raw) return "—";
-      return raw.replace(/:\d{2}$/, "");
+      return raw ? raw.replace(/:\d{2}$/, "") : "—";
     }
 
     function formatMistakeHtml(raw) {
       const str = String(raw || "").trim();
       const m = str.match(/^(.*?)\s*->\s*fout:\s*"?(.+?)"?\s*$/i);
-      if (m) {
-        return `${escapeHtml(m[1].trim())} &rarr; <strong>${escapeHtml(m[2].trim())}</strong>`;
-      }
-      return escapeHtml(str);
+      return m ? `${escapeHtml(m[1].trim())} &rarr; <strong>${escapeHtml(m[2].trim())}</strong>` : escapeHtml(str);
     }
 
     function isStudentActivelyPracticing(st) {
-      return Boolean(
-        st &&
-        st.status === "online" &&
-        st.bezigMet &&
-        !st.bezigMet.startsWith("In keuzemenu") &&
-        !st.bezigMet.startsWith("Net afgerond")
-      );
+      return Boolean(st && st.status === "online" && st.bezigMet && !st.bezigMet.startsWith("In keuzemenu") && !st.bezigMet.startsWith("Net afgerond"));
     }
 
     function getTimeFilterCutoffMs(filterKey) {
@@ -1917,7 +1862,7 @@
       state.dashTijdFilter = btn.dataset.tijd;
       dashTijdPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      renderDashboardSummary(extractYearNum(state.dashKlas));
+      renderDashboardSummary();
     });
 
     async function fetchDashboardData(silent = false) {
@@ -1996,6 +1941,7 @@
         state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
       }
 
+      // 1. Kies klas
       const klassenSet = new Set();
       state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
       const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -2030,14 +1976,15 @@
         dashKlasPills.appendChild(btn);
       });
 
-      const targetYearNum = extractYearNum(state.dashKlas);
+      const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
+      const studentCodesInClass = new Set(classStudents.map((st) => st.code));
 
+      // 2. Kies periode (zoekt ook in de sessies van deze klas, zodat mismatch 1a / Klas 2 nooit blokkeert!)
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
-            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.grammatica || p.woordjes || p.luistervaardigheid) periodeSet.add(p.naam);
             });
@@ -2045,15 +1992,15 @@
         });
       }
       state.dashData.sessions.forEach((s) => {
+        if (!studentCodesInClass.has(s.code)) return;
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
-        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
         if (s.periode && s.periode !== "-") periodeSet.add(s.periode);
       });
 
       const periodesList = Array.from(periodeSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
 
       dashPeriodeRow.classList.remove("hidden");
-      dashPeriodeLabel.textContent = targetYearNum ? `2. Kies periode (Leerjaar ${targetYearNum})` : "2. Kies periode";
+      dashPeriodeLabel.textContent = `2. Kies periode (Klas ${state.dashKlas})`;
       dashPeriodePills.innerHTML = "";
       state.dashPeriodTopicSet = new Set();
 
@@ -2064,7 +2011,7 @@
         dashOnderdeelRow.classList.add("hidden");
         dashOnderwerpRow.classList.add("hidden");
         dashRichtingRow.classList.add("hidden");
-        renderDashboardSummary(targetYearNum);
+        renderDashboardSummary();
         return;
       }
 
@@ -2085,12 +2032,12 @@
         dashPeriodePills.appendChild(btn);
       });
 
+      // 3. Kies onderdeel
       const beschikbaarOnderdelen = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
-            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
               if (p.grammatica) beschikbaarOnderdelen.add("Grammatica");
@@ -2101,10 +2048,10 @@
         });
       }
       state.dashData.sessions.forEach((s) => {
+        if (!studentCodesInClass.has(s.code)) return;
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
-        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
         if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
-        if (s.onderdeel === "Grammatica" || s.onderdeel === "Woordjes" || s.onderdeel === "Luistervaardigheid") {
+        if (["Grammatica", "Woordjes", "Luistervaardigheid"].includes(s.onderdeel)) {
           beschikbaarOnderdelen.add(s.onderdeel);
         }
       });
@@ -2130,12 +2077,12 @@
         dashOnderdeelPills.appendChild(btn);
       });
 
-      const prefix =
-        state.dashOnderdeel === "Woordjes"
-          ? "4. Kies hoofdstuk"
-          : state.dashOnderdeel === "Luistervaardigheid"
-          ? "4. Kies luisterles"
-          : "4. Kies onderwerp";
+      // 4. Zoom in op onderwerp / hoofdstuk / luisterles
+      const prefix = state.dashOnderdeel === "Woordjes"
+        ? "4. Kies hoofdstuk"
+        : state.dashOnderdeel === "Luistervaardigheid"
+        ? "4. Kies luisterles"
+        : "4. Kies onderwerp";
       dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
       dashOnderwerpRow.classList.remove("hidden");
       dashOnderwerpPills.innerHTML = "";
@@ -2145,35 +2092,25 @@
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
-            if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
               if (state.dashOnderdeel === "Grammatica" && p.grammatica) {
-                (p.grammatica.onderwerpen || []).forEach((o) => {
-                  ondSet.add(o.naam);
-                  state.dashPeriodTopicSet.add(o.naam.toLowerCase());
-                });
+                (p.grammatica.onderwerpen || []).forEach((o) => { ondSet.add(o.naam); state.dashPeriodTopicSet.add(o.naam.toLowerCase()); });
               }
               if (state.dashOnderdeel === "Woordjes" && p.woordjes) {
-                (p.woordjes.hoofdstukken || []).forEach((h) => {
-                  ondSet.add(h.naam);
-                  state.dashPeriodTopicSet.add(h.naam.toLowerCase());
-                });
+                (p.woordjes.hoofdstukken || []).forEach((h) => { ondSet.add(h.naam); state.dashPeriodTopicSet.add(h.naam.toLowerCase()); });
               }
               if (state.dashOnderdeel === "Luistervaardigheid" && p.luistervaardigheid) {
-                (p.luistervaardigheid.lessen || []).forEach((l) => {
-                  ondSet.add(l.naam);
-                  state.dashPeriodTopicSet.add(l.naam.toLowerCase());
-                });
+                (p.luistervaardigheid.lessen || []).forEach((l) => { ondSet.add(l.naam); state.dashPeriodTopicSet.add(l.naam.toLowerCase()); });
               }
             });
           });
         });
       }
       state.dashData.sessions.forEach((s) => {
+        if (!studentCodesInClass.has(s.code)) return;
         if (s.onderdeel !== state.dashOnderdeel) return;
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
-        if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
         if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
         splitTopics(s.onderwerpen).forEach((t) => {
           ondSet.add(t);
@@ -2201,22 +2138,11 @@
 
       if (state.dashOnderdeel === "Woordjes" && state.dashOnderwerp) {
         dashRichtingRow.classList.remove("hidden");
-        const heeftOudeZonderRichting = state.dashData.sessions.some(
-          (s) => s.onderdeel === "Woordjes" && !s.richting
-        );
         const richtingOpties = [
           { key: "DOEL-NL", label: formatRichtingLabel("DOEL-NL", state.dashVak) },
           { key: "NL-DOEL", label: formatRichtingLabel("NL-DOEL", state.dashVak) }
         ];
-        if (heeftOudeZonderRichting) {
-          richtingOpties.push({ key: "ALL", label: "Alle (incl. eerder)" });
-        }
-
-        const geldigeKeys = richtingOpties.map((r) => r.key);
-        if (!state.dashRichting || !geldigeKeys.includes(state.dashRichting)) {
-          state.dashRichting = "DOEL-NL";
-        }
-
+        if (!state.dashRichting || !["DOEL-NL", "NL-DOEL"].includes(state.dashRichting)) state.dashRichting = "DOEL-NL";
         dashRichtingPills.innerHTML = "";
         richtingOpties.forEach((opt) => {
           const btn = document.createElement("button");
@@ -2227,7 +2153,7 @@
             state.dashRichting = opt.key;
             dashRichtingPills.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
             btn.classList.add("active");
-            renderDashboardSummary(extractYearNum(state.dashKlas));
+            renderDashboardSummary();
           });
           dashRichtingPills.appendChild(btn);
         });
@@ -2235,10 +2161,10 @@
         dashRichtingRow.classList.add("hidden");
       }
 
-      renderDashboardSummary(targetYearNum);
+      renderDashboardSummary();
     }
 
-    function matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentActiveByCode) {
+    function matchesDashboardFilter(ses, studentCodesInClass, studentActiveByCode) {
       if (!state.dashPeriode || !state.dashOnderwerp) return false;
       if (!studentCodesInClass.has(ses.code)) return false;
       if (ses.onderdeel !== state.dashOnderdeel) return false;
@@ -2246,7 +2172,6 @@
         if (ses.richting !== state.dashRichting) return false;
       }
       if (state.dashVak !== "ALLE" && ses.vak.toLowerCase() !== state.dashVak.toLowerCase()) return false;
-      if (targetYearNum && extractYearNum(ses.jaar) !== targetYearNum) return false;
 
       if (state.dashTijdFilter !== "all") {
         const isLiveNow = ses.status === "bezig" && studentActiveByCode[ses.code];
@@ -2258,7 +2183,7 @@
       return topics.includes(state.dashOnderwerp.toLowerCase());
     }
 
-    function renderDashboardSummary(targetYearNum) {
+    function renderDashboardSummary() {
       dashSummarySection.classList.remove("hidden");
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
@@ -2266,25 +2191,16 @@
       classStudents.forEach((st) => { studentActiveByCode[st.code] = isStudentActivelyPracticing(st); });
 
       const allMatching = state.dashData.sessions.filter((ses) =>
-        matchesDashboardFilter(ses, studentCodesInClass, targetYearNum, studentActiveByCode)
+        matchesDashboardFilter(ses, studentCodesInClass, studentActiveByCode)
       );
       const matchingSessions = allMatching.filter((ses) => ses.status !== "bezig");
       const unfinishedMatching = allMatching.filter((ses) => ses.status === "bezig");
 
       const sessionsByStudent = {};
       const unfinishedByStudent = {};
-      classStudents.forEach((st) => {
-        sessionsByStudent[st.code] = [];
-        unfinishedByStudent[st.code] = [];
-      });
-      matchingSessions.forEach((ses) => {
-        if (!sessionsByStudent[ses.code]) sessionsByStudent[ses.code] = [];
-        sessionsByStudent[ses.code].push(ses);
-      });
-      unfinishedMatching.forEach((ses) => {
-        if (!unfinishedByStudent[ses.code]) unfinishedByStudent[ses.code] = [];
-        unfinishedByStudent[ses.code].push(ses);
-      });
+      classStudents.forEach((st) => { sessionsByStudent[st.code] = []; unfinishedByStudent[st.code] = []; });
+      matchingSessions.forEach((ses) => { if (!sessionsByStudent[ses.code]) sessionsByStudent[ses.code] = []; sessionsByStudent[ses.code].push(ses); });
+      unfinishedMatching.forEach((ses) => { if (!unfinishedByStudent[ses.code]) unfinishedByStudent[ses.code] = []; unfinishedByStudent[ses.code].push(ses); });
       Object.values(sessionsByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
       Object.values(unfinishedByStudent).forEach((list) => list.sort((a, b) => a.timestampMs - b.timestampMs));
 
@@ -2300,8 +2216,7 @@
         if (finList.length === 0 || newestUnf.timestampMs > lastFinMs) {
           const isLiveNow = isStudentActivelyPracticing(st);
           latestBezigByStudent[st.code] = { session: newestUnf, isLiveNow };
-          if (isLiveNow) liveNowCount += 1;
-          else abandonedCount += 1;
+          if (isLiveNow) liveNowCount += 1; else abandonedCount += 1;
         }
       });
 
@@ -2311,9 +2226,9 @@
       const extraParts = [];
       if (liveNowCount > 0) extraParts.push(`🟢 ${liveNowCount} live`);
       if (abandonedCount > 0) extraParts.push(`⏸️ ${abandonedCount} niet afgemaakt`);
-      const extraText = extraParts.length > 0 ? ` • ${extraParts.join(" • ")}` : "";
-      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgerond${extraText})`;
+      kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgerond${extraParts.length > 0 ? " • " + extraParts.join(" • ") : ""})`;
 
+      // De score is puur gebaseerd op ronde 1 (in 1x goed)!
       const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
       if (allScores.length > 0) {
         const avgPct = allScores.reduce((sum, sc) => sum + sc.pct, 0) / allScores.length;
@@ -2321,7 +2236,7 @@
         kpiScoreSub.textContent = `${Math.round(avgPct)}% gemiddeld goed in 1x`;
       } else {
         kpiScore.textContent = "-";
-        kpiScoreSub.textContent = liveNowCount > 0 ? `${liveNowCount} leerling(en) nu live bezig` : "Nog geen afgeronde rondes";
+        kpiScoreSub.textContent = liveNowCount > 0 ? `${liveNowCount} nu live bezig` : "Nog geen afgeronde rondes";
       }
 
       const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
@@ -2329,11 +2244,11 @@
 
       if (state.dashOnderdeel === "Woordjes") {
         dashLeftPanelTitle.innerHTML = `<span>Top-5 struikelwoorden van de klas</span>`;
-        dashLastColHeader.textContent = "Foute woordjes (laatste)";
+        dashLastColHeader.textContent = "Foute woordjes";
         renderTopWordsPanel(matchingSessions);
       } else if (state.dashOnderdeel === "Luistervaardigheid") {
         dashLeftPanelTitle.innerHTML = `<span>Welke feedbackstappen waren nodig?</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
-        dashLastColHeader.textContent = "Nodige hulp / stappen";
+        dashLastColHeader.textContent = "Nodige hulpstappen";
         renderStepsChart(matchingSessions);
       } else {
         dashLeftPanelTitle.innerHTML = `<span>Wat vinden leerlingen moeilijk? (Stappen)</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
@@ -2362,50 +2277,38 @@
 
       const sorted = Object.values(stepMap)
         .map((item) => {
-          const studentList = Object.values(item.students).sort(
-            (a, b) => b.count - a.count || a.naam.localeCompare(b.naam, "nl")
-          );
+          const studentList = Object.values(item.students).sort((a, b) => b.count - a.count || a.naam.localeCompare(b.naam, "nl"));
           const totalFouten = studentList.reduce((s, st) => s + st.count, 0);
-          return {
-            label: item.label,
-            studentCount: studentList.length,
-            totalFouten,
-            studentList
-          };
+          return { label: item.label, studentCount: studentList.length, totalFouten, studentList };
         })
         .sort((a, b) => b.studentCount - a.studentCount || b.totalFouten - a.totalFouten)
         .slice(0, 6);
 
       if (sorted.length === 0) {
-        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen stap-fouten gevonden voor deze selectie.</div>`;
+        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen hulpstappen geregistreerd voor deze selectie.</div>`;
         return;
       }
 
       const maxStudentCount = sorted[0].studentCount;
-      dashLeftPanelBody.innerHTML = sorted
-        .map((item) => {
-          const leerlingLabel = item.studentCount === 1 ? "1 leerling" : `${item.studentCount} leerlingen`;
-          const tooltipLines = item.studentList
-            .map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`)
-            .join("");
-
-          return `
-            <div class="bar-item interactive">
-              <div class="bar-label-row">
-                <span>${escapeHtml(item.label)}</span>
-                <span>${leerlingLabel}</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width:${Math.max(8, Math.round((item.studentCount / maxStudentCount) * 100))}%"></div>
-              </div>
-              <div class="step-tooltip">
-                <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
-                ${tooltipLines}
-              </div>
+      dashLeftPanelBody.innerHTML = sorted.map((item) => {
+        const leerlingLabel = item.studentCount === 1 ? "1 leerling" : `${item.studentCount} leerlingen`;
+        const tooltipLines = item.studentList.map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`).join("");
+        return `
+          <div class="bar-item interactive">
+            <div class="bar-label-row">
+              <span>${escapeHtml(item.label)}</span>
+              <span>${leerlingLabel}</span>
             </div>
-          `;
-        })
-        .join("");
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${Math.max(8, Math.round((item.studentCount / maxStudentCount) * 100))}%"></div>
+            </div>
+            <div class="step-tooltip">
+              <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
+              ${tooltipLines}
+            </div>
+          </div>
+        `;
+      }).join("");
 
       dashLeftPanelBody.querySelectorAll(".bar-item.interactive").forEach((bar) => {
         bar.addEventListener("click", (e) => {
@@ -2450,9 +2353,7 @@
         const list = sessionsByStudent[st.code] || [];
         const bezigInfo = latestBezigByStudent[st.code];
         if (list.length === 0) {
-          if (!bezigInfo || !bezigInfo.isLiveNow) {
-            missingStudents.push({ st, bezigInfo });
-          }
+          if (!bezigInfo || !bezigInfo.isLiveNow) missingStudents.push({ st, bezigInfo });
           return;
         }
 
@@ -2482,31 +2383,16 @@
       });
 
       let html = "";
-
       if (lowScoreItems.length > 0) {
-        html += `<div class="attention-group-label">Score 6 of lager (${lowScoreItems.length})</div>`;
-        html += lowScoreItems.join("");
+        html += `<div class="attention-group-label">Score 6 of lager (${lowScoreItems.length})</div>` + lowScoreItems.join("");
       }
-
       if (highLeaveItems.length > 0) {
-        html += `<div class="attention-group-label">Hoger dan 6, maar veel weggeklikt (${highLeaveItems.length})</div>`;
-        html += highLeaveItems.join("");
+        html += `<div class="attention-group-label">Hoger dan 6, maar veel weggeklikt (${highLeaveItems.length})</div>` + highLeaveItems.join("");
       }
-
       if (state.dashOnderwerp && missingStudents.length > 0) {
-        const links = missingStudents
-          .map(({ st, bezigInfo }) => {
-            const extra = bezigInfo ? ` <span class="dash-meta">(⏸️ ${escapeHtml(bezigInfo.session.score || "0/?")})</span>` : "";
-            return `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>${extra}`;
-          })
-          .join(", ");
-        html += `
-          <div class="attention-missing-box">
-            <strong>Nog niet gemaakt (${missingStudents.length}):</strong> ${links}
-          </div>
-        `;
+        const links = missingStudents.map(({ st }) => `<button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button>`).join(", ");
+        html += `<div class="attention-missing-box"><strong>Nog niet gemaakt (${missingStudents.length}):</strong> ${links}</div>`;
       }
-
       if (!html) {
         html = `<div class="empty-note" style="color:#166534;">🎉 Iedereen heeft dit netjes gemaakt zonder opvallende uitvallers!</div>`;
       }
@@ -2519,7 +2405,7 @@
 
     dashSortSelect.addEventListener("change", (e) => {
       state.dashSort = e.target.value;
-      renderDashboardSummary(extractYearNum(state.dashKlas));
+      renderDashboardSummary();
     });
 
     function renderStudentTable(students, sessionsByStudent, latestBezigByStudent) {
@@ -2527,7 +2413,6 @@
         const list = sessionsByStudent[st.code] || [];
         const bezigInfo = latestBezigByStudent[st.code] || null;
         const pogingen = list.length;
-
         const firstSc = pogingen > 0 ? parseScore(list[0].score) : null;
         const lastSc = pogingen > 0 ? parseScore(list[pogingen - 1].score) : null;
         const firstLeaves = pogingen > 0 ? Number(list[0].weggeklikt) || 0 : 0;
@@ -2535,42 +2420,20 @@
         const sortLeaves = pogingen > 0 ? lastLeaves : bezigInfo ? Number(bezigInfo.session.weggeklikt) || 0 : 0;
         const lastFinishedMs = pogingen > 0 ? list[pogingen - 1].timestampMs : 0;
 
-        return {
-          st,
-          list,
-          bezigInfo,
-          pogingen,
-          firstSc,
-          lastSc,
-          firstLeaves,
-          lastLeaves,
-          sortLeaves,
-          lastFinishedMs
-        };
+        return { st, list, bezigInfo, pogingen, firstSc, lastSc, firstLeaves, lastLeaves, sortLeaves, lastFinishedMs };
       });
 
       prepared.sort((a, b) => {
         if (state.dashSort === "score-asc") {
-          const aHas = Boolean(a.lastSc);
-          const bHas = Boolean(b.lastSc);
-          if (aHas !== bHas) return aHas ? -1 : 1;
-          if (aHas && bHas && a.lastSc.pct !== b.lastSc.pct) return a.lastSc.pct - b.lastSc.pct;
-          return a.st.naam.localeCompare(b.st.naam, "nl");
-        }
-        if (state.dashSort === "score-desc") {
-          const aHas = Boolean(a.lastSc);
-          const bHas = Boolean(b.lastSc);
-          if (aHas !== bHas) return aHas ? -1 : 1;
-          if (aHas && bHas && a.lastSc.pct !== b.lastSc.pct) return b.lastSc.pct - a.lastSc.pct;
-          return a.st.naam.localeCompare(b.st.naam, "nl");
-        }
-        if (state.dashSort === "leaves-desc") {
+          if (Boolean(a.lastSc) !== Boolean(b.lastSc)) return a.lastSc ? -1 : 1;
+          if (a.lastSc && b.lastSc && a.lastSc.pct !== b.lastSc.pct) return a.lastSc.pct - b.lastSc.pct;
+        } else if (state.dashSort === "score-desc") {
+          if (Boolean(a.lastSc) !== Boolean(b.lastSc)) return a.lastSc ? -1 : 1;
+          if (a.lastSc && b.lastSc && a.lastSc.pct !== b.lastSc.pct) return b.lastSc.pct - a.lastSc.pct;
+        } else if (state.dashSort === "leaves-desc") {
           if (b.sortLeaves !== a.sortLeaves) return b.sortLeaves - a.sortLeaves;
-          return a.st.naam.localeCompare(b.st.naam, "nl");
-        }
-        if (state.dashSort === "last-desc") {
+        } else if (state.dashSort === "last-desc") {
           if (b.lastFinishedMs !== a.lastFinishedMs) return b.lastFinishedMs - a.lastFinishedMs;
-          return a.st.naam.localeCompare(b.st.naam, "nl");
         }
         return a.st.naam.localeCompare(b.st.naam, "nl");
       });
@@ -2597,30 +2460,19 @@
           const s = bezigInfo.session;
           const bezigBadge = bezigInfo.isLiveNow
             ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(s.score || "0/?")}</span>`
-            : `<span class="badge badge-mid">⏸️ Niet afgemaakt: ${escapeHtml(s.score || "0/?")}</span>`;
+            : `<span class="badge badge-mid">⏸️ Niet afgemaakt</span>`;
           scoreCell = pogingen > 0 ? `${scoreCell}<div style="margin-top:4px;">${bezigBadge}</div>` : bezigBadge;
         }
 
         const durations = list.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
-        const timeCell = durations.length > 0
-          ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length))
-          : bezigInfo
-          ? `${escapeHtml(bezigInfo.session.tijdsduur || "0 sec")} (${bezigInfo.isLiveNow ? "live" : "gestopt"})`
-          : "—";
+        const timeCell = durations.length > 0 ? formatDuration(Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)) : "—";
 
         let leaveCell = "—";
         if (pogingen === 1) {
           leaveCell = lastLeaves >= 3 ? `<span class="badge badge-low">${lastLeaves}&times;</span>` : `${lastLeaves}&times;`;
         } else if (pogingen >= 2) {
-          if (firstLeaves === lastLeaves) {
-            leaveCell = lastLeaves >= 3 ? `<span class="badge badge-low">${lastLeaves}&times;</span>` : `${lastLeaves}&times;`;
-          } else {
-            const lastBadgeCls = lastLeaves >= 3 ? "badge-low" : lastLeaves === 0 ? "badge-good" : "badge-neutral";
-            leaveCell = `${firstLeaves}&times; &rarr; <span class="badge ${lastBadgeCls}">${lastLeaves}&times;</span>`;
-          }
-        } else if (bezigInfo) {
-          const lLeaves = Number(bezigInfo.session.weggeklikt) || 0;
-          leaveCell = lLeaves >= 3 ? `<span class="badge badge-low">${lLeaves}&times;</span>` : `${lLeaves}&times;`;
+          const lastBadgeCls = lastLeaves >= 3 ? "badge-low" : lastLeaves === 0 ? "badge-good" : "badge-neutral";
+          leaveCell = `${firstLeaves}&times; &rarr; <span class="badge ${lastBadgeCls}">${lastLeaves}&times;</span>`;
         }
 
         let lastDetailHtml = "—";
@@ -2632,26 +2484,9 @@
           } else {
             const parsed = parseStepErrors(refSes.stappenFout);
             if (parsed.length > 0) {
-              const grouped = {};
-              parsed.forEach(({ label, count }) => {
-                const k = label.toLowerCase();
-                if (!grouped[k]) grouped[k] = { label, count: 0 };
-                grouped[k].count += count;
-              });
-              lastDetailHtml = Object.values(grouped).map((g) => `${escapeHtml(g.label)} (${g.count}&times;)`).join("<br>");
+              lastDetailHtml = parsed.map((g) => `${escapeHtml(g.label)} (${g.count}&times;)`).join("<br>");
             } else {
-              const refSc = parseScore(refSes.score);
-              const vraagFoutenCount = parseQuestionMistakes(refSes.vragenFout).length;
-              const opgelostAantal =
-                refSes.status !== "bezig" && refSc && refSc.good < refSc.total
-                  ? refSc.total - refSc.good
-                  : vraagFoutenCount;
-
-              if (opgelostAantal > 0) {
-                lastDetailHtml = `<span style="color:var(--primary); font-weight:600;">Met stappen opgelost (${opgelostAantal}&times;)</span>`;
-              } else {
-                lastDetailHtml = "Geen fouten";
-              }
+              lastDetailHtml = "Geen fouten";
             }
           }
         }
@@ -2667,7 +2502,7 @@
               ${bezigHtml}
             </td>
             <td>${lastFinishedCell}</td>
-            <td>${pogingen}&times;${bezigInfo ? (bezigInfo.isLiveNow ? ' <span class="dash-meta">(+live)</span>' : ' <span class="dash-meta">(+gestopt)</span>') : ""}</td>
+            <td>${pogingen}&times;</td>
             <td>${scoreCell}</td>
             <td>${escapeHtml(timeCell)}</td>
             <td>${leaveCell}</td>
@@ -2781,7 +2616,6 @@
           });
           const topStep = Object.values(stepCounts).sort((a, b) => b.count - a.count)[0];
           if (topStep) topIssueText = `${topStep.label} (${topStep.count}×)`;
-          else if (lastSc && lastSc.good < lastSc.total) topIssueText = `Met stappen opgelost (${lastSc.total - lastSc.good}×)`;
         }
 
         return `
@@ -2813,21 +2647,14 @@
       const actiefBezig = isStudentActivelyPracticing(st);
 
       const isSessionLiveNow = (ses) => (
-        ses.status === "bezig" &&
-        actiefBezig &&
-        ses.id === newestBezigId &&
-        ses.timestampMs > latestFinMs
+        ses.status === "bezig" && actiefBezig && ses.id === newestBezigId && ses.timestampMs > latestFinMs
       );
 
-      const periods = Array.from(
-        new Set(allStudentSessions.map((s) => s.periode).filter((p) => p && p !== "-"))
-      ).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
+      const periods = Array.from(new Set(allStudentSessions.map((s) => s.periode).filter((p) => p && p !== "-"))).sort();
 
       if (periods.length > 1) {
         detailPeriodSelect.classList.remove("hidden");
-        if (state.detailPeriod !== "ALL" && !periods.includes(state.detailPeriod)) {
-          state.detailPeriod = "ALL";
-        }
+        if (state.detailPeriod !== "ALL" && !periods.includes(state.detailPeriod)) state.detailPeriod = "ALL";
         detailPeriodSelect.innerHTML = [
           `<option value="ALL"${state.detailPeriod === "ALL" ? " selected" : ""}>Alle periodes</option>`,
           ...periods.map((p) => `<option value="${escapeHtml(p)}"${state.detailPeriod === p ? " selected" : ""}>${escapeHtml(p)}</option>`)
@@ -2857,24 +2684,16 @@
         { key: "unfinished", label: `⏸️ Niet afgemaakt (${dCounts.unfinished})`, count: dCounts.unfinished }
       ];
 
-      detailSessionFilterPills.innerHTML = dFilters
-        .map((f) => {
-          const isActive = state.detailFilter === f.key;
-          const emptyCls = f.count === 0 ? "pill-empty" : "";
-          return `<button class="pill-btn ${isActive ? "active" : ""} ${emptyCls}" data-dfilter="${f.key}" type="button">${f.label}</button>`;
-        })
-        .join("");
+      detailSessionFilterPills.innerHTML = dFilters.map((f) => {
+        const isActive = state.detailFilter === f.key;
+        return `<button class="pill-btn ${isActive ? "active" : ""} ${f.count === 0 ? "pill-empty" : ""}" data-dfilter="${f.key}" type="button">${f.label}</button>`;
+      }).join("");
 
       let visibleSessions = periodFiltered;
-      if (state.detailFilter === "grammatica") {
-        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Grammatica");
-      } else if (state.detailFilter === "woordjes") {
-        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Woordjes");
-      } else if (state.detailFilter === "luistervaardigheid") {
-        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid");
-      } else if (state.detailFilter === "unfinished") {
-        visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
-      }
+      if (state.detailFilter === "grammatica") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Grammatica");
+      else if (state.detailFilter === "woordjes") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Woordjes");
+      else if (state.detailFilter === "luistervaardigheid") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid");
+      else if (state.detailFilter === "unfinished") visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
 
       const newestFirst = [...visibleSessions].sort((a, b) => {
         const aLive = isSessionLiveNow(a);
@@ -2883,69 +2702,54 @@
         return b.timestampMs - a.timestampMs;
       });
 
-      detailSessionsList.innerHTML = newestFirst.length > 0
-        ? newestFirst.map((ses) => {
-            const isBezig = ses.status === "bezig";
-            const isLiveNow = isSessionLiveNow(ses);
-            const sc = parseScore(ses.score);
-            const scoreBadge = isLiveNow
-              ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
-              : isBezig
-              ? `<span class="badge badge-mid">⏸️ Niet afgemaakt: ${escapeHtml(ses.score || "0/?")}</span>`
-              : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score: ${escapeHtml(ses.score || "-")}</span>`;
+      detailSessionsList.innerHTML = newestFirst.length > 0 ? newestFirst.map((ses) => {
+        const isBezig = ses.status === "bezig";
+        const isLiveNow = isSessionLiveNow(ses);
+        const sc = parseScore(ses.score);
+        const scoreBadge = isLiveNow
+          ? `<span class="badge badge-live">🟢 LIVE: ${escapeHtml(ses.score || "0/?")}</span>`
+          : isBezig
+          ? `<span class="badge badge-mid">⏸️ Niet afgemaakt</span>`
+          : `<span class="badge ${sc ? scoreBadgeClass(sc.pct) : "badge-neutral"}">Score (1x goed): ${escapeHtml(ses.score || "-")}</span>`;
 
-            const onderdeelDisplay = getOnderdeelDisplayLabel(ses);
+        const onderdeelDisplay = getOnderdeelDisplayLabel(ses);
 
-            const stappenRaw = String(ses.stappenFout || "").trim();
-            const stappenItems =
-              stappenRaw &&
-              stappenRaw.toLowerCase() !== "geen" &&
-              stappenRaw.toLowerCase() !== "geen fouten"
-                ? stappenRaw.split(";").map((s) => s.trim()).filter(Boolean)
-                : [];
-            let stappenHtml = ` ${escapeHtml(stappenRaw || "Geen")}`;
-            if (stappenItems.length > 1) {
-              stappenHtml = `<ul class="mistake-list">${stappenItems.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`;
-            } else if (stappenItems.length === 0 && ses.onderdeel === "Grammatica") {
-              const opgelostAantal =
-                !isBezig && sc && sc.good < sc.total
-                  ? sc.total - sc.good
-                  : parseQuestionMistakes(ses.vragenFout).length;
-              if (opgelostAantal > 0) {
-                stappenHtml = ` <span style="color:var(--primary); font-weight:600;">Met stappen opgelost (${opgelostAantal}&times;)</span>`;
-              }
-            }
+        const stappenRaw = String(ses.stappenFout || "").trim();
+        const stappenItems = stappenRaw && !["geen", "geen fouten"].includes(stappenRaw.toLowerCase())
+          ? stappenRaw.split(";").map((s) => s.trim()).filter(Boolean)
+          : [];
+        let stappenHtml = ` ${escapeHtml(stappenRaw || "Geen fouten")}`;
+        if (stappenItems.length > 1) {
+          stappenHtml = `<ul class="mistake-list">${stappenItems.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`;
+        }
 
-            const mistakes = parseQuestionMistakes(ses.vragenFout);
-            const mistakesHtml =
-              mistakes.length > 0
-                ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${formatMistakeHtml(m)}</li>`).join("")}</ul>`
-                : " Geen";
+        const mistakes = parseQuestionMistakes(ses.vragenFout);
+        const mistakesHtml = mistakes.length > 0
+          ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${formatMistakeHtml(m)}</li>`).join("")}</ul>`
+          : " Geen";
 
-            const stappenKop =
-              ses.onderdeel === "Woordjes"
-                ? "Hulp bij woordjes:"
-                : ses.onderdeel === "Luistervaardigheid"
-                ? "Nodige feedbackstappen:"
-                : "Vastgelopen bij stappen:";
+        const stappenKop = ses.onderdeel === "Woordjes"
+          ? "Hulp bij woordjes:"
+          : ses.onderdeel === "Luistervaardigheid"
+          ? "Hulp bij luisteren:"
+          : "Vastgelopen bij stappen:";
 
-            return `
-              <div class="session-card">
-                <div class="session-card-head">
-                  <strong>${escapeHtml(onderdeelDisplay)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
-                  <div>
-                    ${scoreBadge}
-                    <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}${isLiveNow ? " (live)" : isBezig ? " (gestopt)" : ""}</span>
-                    <span class="badge ${Number(ses.weggeklikt) >= 3 ? "badge-low" : "badge-neutral"}">Weggeklikt: ${escapeHtml(ses.weggeklikt || "0")}&times;</span>
-                  </div>
-                </div>
-                <div class="dash-meta">${escapeHtml(ses.datum)}</div>
-                <div class="session-detail-line"><strong>${stappenKop}</strong>${stappenHtml}</div>
-                <div class="session-detail-line"><strong>Foute antwoorden:</strong>${mistakesHtml}</div>
+        return `
+          <div class="session-card">
+            <div class="session-card-head">
+              <strong>${escapeHtml(onderdeelDisplay)} • ${escapeHtml(ses.onderwerpen)} (${escapeHtml(ses.jaar)} • ${escapeHtml(ses.periode)})</strong>
+              <div>
+                ${scoreBadge}
+                <span class="badge badge-neutral">⏱ ${escapeHtml(ses.tijdsduur || "-")}</span>
+                <span class="badge ${Number(ses.weggeklikt) >= 3 ? "badge-low" : "badge-neutral"}">Weggeklikt: ${escapeHtml(ses.weggeklikt || "0")}&times;</span>
               </div>
-            `;
-          }).join("")
-        : `<div class="empty-note">${allStudentSessions.length === 0 ? "Nog geen sessies opgeslagen." : "Geen sessies gevonden voor dit filter."}</div>`;
+            </div>
+            <div class="dash-meta">${escapeHtml(ses.datum)}</div>
+            <div class="session-detail-line"><strong>${stappenKop}</strong>${stappenHtml}</div>
+            <div class="session-detail-line"><strong>Foute antwoorden (1e ronde):</strong>${mistakesHtml}</div>
+          </div>
+        `;
+      }).join("") : `<div class="empty-note">Geen sessies gevonden voor dit filter.</div>`;
     }
 
     function splitTopics(str) { return String(str || "").split(",").map((s) => s.trim()).filter((s) => s && s !== "-"); }
@@ -2972,31 +2776,12 @@
     function parseStepErrors(str) {
       const raw = String(str || "").trim();
       if (!raw || raw === "-" || raw.toLowerCase().includes("geen fouten")) return [];
-      return raw
-        .split(/\s*;\s*|,\s*(?=Stap\s*\d+)/i)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .map((clean) => {
-          let label = clean;
-          let count = 1;
-
-          let m = label.match(/^(.+?)\s*[-–:]\s*(\d+)\s*(?:keer|fouten|fout|x)\s*$/i);
-          if (m) {
-            label = m[1].trim();
-            count = Number(m[2]);
-          } else {
-            m = label.match(/^(.+?)\s*\((\d+)\s*(?:keer|fouten|fout|x)\)\s*$/i);
-            if (m) {
-              label = m[1].trim();
-              count = Number(m[2]);
-            }
-          }
-
-          const wrapMatch = label.match(/^Stap\s*\d+\s*\(([^)]+)\)\s*$/i);
-          if (wrapMatch) label = wrapMatch[1].trim();
-
-          return { label, count };
-        });
+      return raw.split(/\s*;\s*|,\s*(?=[A-Z])/).map((p) => p.trim()).filter(Boolean).map((clean) => {
+        let label = clean, count = 1;
+        const m = label.match(/^(.+?)\s*[-–:]\s*(\d+)\s*(?:keer|fouten|fout|x)\s*$/i);
+        if (m) { label = m[1].trim(); count = Number(m[2]); }
+        return { label, count };
+      });
     }
     function parseQuestionMistakes(str) {
       const raw = String(str || "").trim();
