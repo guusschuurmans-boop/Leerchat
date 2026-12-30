@@ -586,7 +586,6 @@
       isRoundFinished: false,
       isAiBusy: false,
 
-      // Luistervaardigheid state
       luisterSessionId: null,
       luisterSessionToken: null,
       luisterRound: 1,
@@ -733,9 +732,6 @@
       document.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
     });
 
-    // =========================================================================
-    // ANTI-PLAKKEN & WEGKLIK-TELLER
-    // =========================================================================
     function showCopyPasteNotice(msg) {
       chatError.textContent = msg;
       setTimeout(() => { if (chatError.textContent === msg) chatError.textContent = ""; }, 3000);
@@ -756,9 +752,6 @@
     document.addEventListener("visibilitychange", () => { if (document.hidden) registerPageLeave(); });
     window.addEventListener("blur", () => registerPageLeave());
 
-    // =========================================================================
-    // INITIALISATIE & INLOGGEN
-    // =========================================================================
     async function init() {
       try {
         const infoRes = await fetch(`/api/school-info?school=${encodeURIComponent(SCHOOL_SLUG)}`);
@@ -975,9 +968,6 @@
       stepLuister.classList.add("hidden");
     }
 
-    // =========================================================================
-    // LEERLING KEUZEMENU
-    // =========================================================================
     function renderVakken() {
       vakOptionsEl.innerHTML = "";
       state.menu.vakken.forEach((vak) => {
@@ -1199,9 +1189,6 @@
       }
     }
 
-    // =========================================================================
-    // STARTEN VAN WOORDJES & GRAMMATICA
-    // =========================================================================
     startWoordjesBtn.addEventListener("click", async () => {
       startWoordjesError.textContent = "";
       startWoordjesBtn.disabled = true;
@@ -1290,9 +1277,6 @@
       }
     });
 
-    // =========================================================================
-    // STARTEN & DRAAIEN VAN LUISTERVAARDIGHEID (3 BATCHED RONDES)
-    // =========================================================================
     startLuisterBtn.addEventListener("click", async () => {
       if (!state.selectedLuisterLes) return;
       startLuisterError.textContent = "";
@@ -1416,14 +1400,13 @@
           return;
         }
 
-        state.luisterSessionToken = data.sessionToken;
+        if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
 
         if (data.alleGoed) {
           finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
 
-        // Fout(en) in ronde 1 -> door naar ronde 2!
         setupLuisterRound2(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
@@ -1472,14 +1455,13 @@
           return;
         }
 
-        state.luisterSessionToken = data.sessionToken;
+        if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
 
         if (data.alleGoed) {
           finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
 
-        // Nog vragen over -> door naar ronde 3!
         setupLuisterRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
@@ -1528,7 +1510,8 @@
           return;
         }
 
-        // Toon uitleg direct bij de foute vragen
+        if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
+
         const letters = ["A", "B", "C", "D"];
         Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
           const card = document.getElementById(`luisterCard_${qId}`);
@@ -1640,9 +1623,6 @@
     luisterBackBtn.addEventListener("click", () => showMenu());
     luisterFinishedNewBtn.addEventListener("click", () => showMenu());
 
-    // =========================================================================
-    // CHAT (WOORDJES & GRAMMATICA)
-    // =========================================================================
     function openChatView(title, subtitle, firstAiReply) {
       stopDashAutoRefresh();
       hideAllViews();
@@ -1805,9 +1785,6 @@
       return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
-    // =========================================================================
-    // DOCENT-DASHBOARD (AANGEPAST MET FIXED KLAS-FILTER & 3 EXACTE LUISTER-STATISTIEKEN)
-    // =========================================================================
     function extractYearNum(str) {
       const m = String(str || "").match(/\d/);
       return m ? m[0] : null;
@@ -1941,7 +1918,6 @@
         state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
       }
 
-      // 1. Kies klas
       const klassenSet = new Set();
       state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
       const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -1979,7 +1955,6 @@
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
 
-      // 2. Kies periode (zoekt ook in de sessies van deze klas, zodat mismatch 1a / Klas 2 nooit blokkeert!)
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -2032,7 +2007,6 @@
         dashPeriodePills.appendChild(btn);
       });
 
-      // 3. Kies onderdeel
       const beschikbaarOnderdelen = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -2077,7 +2051,6 @@
         dashOnderdeelPills.appendChild(btn);
       });
 
-      // 4. Zoom in op onderwerp / hoofdstuk / luisterles
       const prefix = state.dashOnderdeel === "Woordjes"
         ? "4. Kies hoofdstuk"
         : state.dashOnderdeel === "Luistervaardigheid"
@@ -2228,7 +2201,6 @@
       if (abandonedCount > 0) extraParts.push(`⏸️ ${abandonedCount} niet afgemaakt`);
       kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgerond${extraParts.length > 0 ? " • " + extraParts.join(" • ") : ""})`;
 
-      // De score is puur gebaseerd op ronde 1 (in 1x goed)!
       const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
       if (allScores.length > 0) {
         const avgPct = allScores.reduce((sum, sc) => sum + sc.pct, 0) / allScores.length;
