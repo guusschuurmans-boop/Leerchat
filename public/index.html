@@ -360,7 +360,7 @@
         </div>
 
         <div id="luisterRoundBanner" class="luister-round-banner">
-          Ronde 1: Beantwoord alle 5 de vragen en klik onderaan op 'Antwoorden controleren'.
+          Ronde 1: Beantwoord alle vragen en klik onderaan op 'Antwoorden controleren'.
         </div>
 
         <div id="luisterError" class="error-msg"></div>
@@ -1327,6 +1327,7 @@
 
       luisterError.textContent = "";
       luisterFinishedBar.classList.add("hidden");
+      luisterActionBtn.classList.remove("hidden");
       state.chatStartTime = Date.now();
       state.leaveCount = 0;
       state.lastLeaveTimestamp = 0;
@@ -1366,7 +1367,7 @@
       state.luisterRound = 1;
       state.luisterCurrentQuestions = questions;
       state.luisterSelectedAnswers = {};
-      luisterRoundBanner.textContent = "Ronde 1: Beantwoord alle 5 de vragen en klik onderaan op 'Antwoorden controleren'.";
+      luisterRoundBanner.textContent = `Ronde 1: Beantwoord alle ${questions.length} vragen en klik onderaan op 'Antwoorden controleren'.`;
       renderQuestionsBatch(questions, 1);
       updateLuisterActionButton(questions.length, "Antwoorden controleren");
 
@@ -1396,7 +1397,7 @@
         const data = await res.json();
         if (!data.ok) {
           luisterError.textContent = data.error || "Fout bij controleren.";
-          luisterActionBtn.disabled = false;
+          updateLuisterActionButton(state.luisterCurrentQuestions.length, "Antwoorden controleren");
           return;
         }
 
@@ -1410,7 +1411,7 @@
         setupLuisterRound2(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
-        luisterActionBtn.disabled = false;
+        updateLuisterActionButton(state.luisterCurrentQuestions.length, "Antwoorden controleren");
       }
     }
 
@@ -1451,7 +1452,7 @@
         const data = await res.json();
         if (!data.ok) {
           luisterError.textContent = data.error || "Fout bij controleren.";
-          luisterActionBtn.disabled = false;
+          updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 2 controleren");
           return;
         }
 
@@ -1465,7 +1466,7 @@
         setupLuisterRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
-        luisterActionBtn.disabled = false;
+        updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 2 controleren");
       }
     }
 
@@ -1506,7 +1507,7 @@
         const data = await res.json();
         if (!data.ok) {
           luisterError.textContent = data.error || "Fout bij controleren.";
-          luisterActionBtn.disabled = false;
+          updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 3 controleren");
           return;
         }
 
@@ -1523,12 +1524,16 @@
 
           if (resInfo.goed) {
             card.classList.add("q-done-good");
-            badge.className = "badge badge-good";
-            badge.textContent = "✓ Goed na het zien van de tekst";
+            if (badge) {
+              badge.className = "badge badge-good luister-q-badge";
+              badge.textContent = "✓ Goed na het zien van de tekst";
+            }
           } else {
             card.classList.add("q-done-fail");
-            badge.className = "badge badge-low";
-            badge.textContent = "Fout";
+            if (badge) {
+              badge.className = "badge badge-low luister-q-badge";
+              badge.textContent = "Fout";
+            }
 
             const correctBtn = allBtns[Number(resInfo.correctOptionIndex)];
             if (correctBtn) correctBtn.classList.add("opt-correct");
@@ -1543,7 +1548,7 @@
         finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
-        luisterActionBtn.disabled = false;
+        updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 3 controleren");
       }
     }
 
@@ -1551,7 +1556,7 @@
       luisterQuestionsList.innerHTML = "";
       const letters = ["A", "B", "C", "D"];
 
-      questions.forEach((q, idx) => {
+      questions.forEach((q) => {
         const card = document.createElement("div");
         card.className = "luister-q-card fade-in";
         card.id = `luisterCard_${q.id}`;
@@ -1602,8 +1607,10 @@
             btn.classList.add("opt-selected");
             const oIdx = Number(btn.dataset.optIdx);
             state.luisterSelectedAnswers[q.id] = oIdx;
-            badge.className = "badge badge-neutral";
-            badge.textContent = "Gekozen";
+            if (badge) {
+              badge.className = "badge badge-neutral luister-q-badge";
+              badge.textContent = "Gekozen";
+            }
             updateLuisterActionButton(questions.length, roundNum === 1 ? "Antwoorden controleren" : `Ronde ${roundNum} controleren`);
           });
         });
@@ -1786,7 +1793,7 @@
     }
 
     function extractYearNum(str) {
-      const m = String(str || "").match(/\d/);
+      const m = String(str || "").match(/\d+/);
       return m ? m[0] : null;
     }
 
@@ -1954,12 +1961,15 @@
 
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
+      const klasJaarNum = extractYearNum(state.dashKlas);
 
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
+            const menuJaarNum = extractYearNum(j.naam);
+            if (klasJaarNum && menuJaarNum && menuJaarNum !== klasJaarNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.grammatica || p.woordjes || p.luistervaardigheid) periodeSet.add(p.naam);
             });
@@ -2012,6 +2022,8 @@
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
+            const menuJaarNum = extractYearNum(j.naam);
+            if (klasJaarNum && menuJaarNum && menuJaarNum !== klasJaarNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
               if (p.grammatica) beschikbaarOnderdelen.add("Grammatica");
@@ -2065,6 +2077,8 @@
         state.dashData.menu.vakken.forEach((v) => {
           if (state.dashVak !== "ALLE" && v.naam.toLowerCase() !== state.dashVak.toLowerCase()) return;
           (v.jaren || []).forEach((j) => {
+            const menuJaarNum = extractYearNum(j.naam);
+            if (klasJaarNum && menuJaarNum && menuJaarNum !== klasJaarNum) return;
             (j.periodes || []).forEach((p) => {
               if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
               if (state.dashOnderdeel === "Grammatica" && p.grammatica) {
@@ -2141,6 +2155,7 @@
       if (!state.dashPeriode || !state.dashOnderwerp) return false;
       if (!studentCodesInClass.has(ses.code)) return false;
       if (ses.onderdeel !== state.dashOnderdeel) return false;
+      if (ses.periode && ses.periode !== "-" && ses.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return false;
       if (state.dashOnderdeel === "Woordjes" && state.dashRichting !== "ALL") {
         if (ses.richting !== state.dashRichting) return false;
       }
