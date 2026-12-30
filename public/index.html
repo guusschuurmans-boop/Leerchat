@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -97,6 +98,80 @@
     .chat-input-row button { padding: 12px 20px; background: var(--primary); color: white; border: none; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
     .chat-input-row button:disabled { background: #cbd5e1; cursor: not-allowed; }
     .round-finished-bar { background: #dcfce7; border: 1px solid #86efac; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; font-weight: 600; color: #166534; }
+
+    /* LUISTERVAARDIGHEID */
+    .luister-player-box {
+      background: var(--primary-light);
+      border: 2px solid #99f6e4;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .luister-player-title { font-size: 0.9rem; font-weight: 700; color: var(--primary); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .luister-player-hint { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; }
+    .luister-audio { width: 100%; height: 40px; }
+    .luister-questions-scroll {
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      user-select: none;
+    }
+    .luister-q-card {
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+      transition: border-color 0.2s;
+    }
+    .luister-q-card.q-done-good { border-color: #86efac; background: #f0fdf4; }
+    .luister-q-card.q-done-fail { border-color: #fecaca; background: #fef2f2; }
+    .luister-q-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .luister-q-num { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .luister-q-text { font-size: 0.98rem; font-weight: 700; margin-bottom: 12px; line-height: 1.4; }
+    .luister-options { display: flex; flex-direction: column; gap: 8px; }
+    .luister-opt-btn {
+      width: 100%;
+      text-align: left;
+      background: white;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: all 0.15s;
+    }
+    .luister-opt-btn:hover:not(:disabled) { border-color: #5eead4; background: #f8fffe; }
+    .luister-opt-btn:disabled { cursor: not-allowed; opacity: 0.72; }
+    .luister-opt-letter { font-weight: 700; color: var(--primary); min-width: 20px; }
+    .luister-opt-btn.opt-wrong { border-color: #fca5a5; background: #fee2e2; color: #991b1b; opacity: 1; }
+    .luister-opt-btn.opt-wrong .luister-opt-letter { color: #991b1b; }
+    .luister-opt-btn.opt-correct { border-color: #4ade80; background: #dcfce7; color: #166534; font-weight: 700; opacity: 1; }
+    .luister-opt-btn.opt-correct .luister-opt-letter { color: #166534; }
+    .luister-feedback {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .luister-fb-audio { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+    .luister-fb-text { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+    .luister-fb-good { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .luister-fb-final { background: #fee2e2; border: 1px solid #fca5a5; color: #7f1d1d; }
+    .luister-line { margin-top: 6px; padding: 6px 9px; background: white; border-radius: 8px; border: 1px solid #dbeafe; color: var(--text); }
+    .luister-highlight { background: #fef08a; padding: 1px 3px; border-radius: 4px; font-weight: 700; }
+
+    /* DASHBOARD */
     .dash-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
     .dash-topbar h2 { font-size: 1.25rem; }
     .dash-meta { font-size: 0.82rem; color: var(--text-muted); }
@@ -214,7 +289,7 @@
     <div class="header">
       <div>
         <h1 id="headerTitle">Leerchat</h1>
-        <p id="headerSubtitle">Oefen woordjes en grammatica</p>
+        <p id="headerSubtitle">Oefen woordjes, grammatica en luistervaardigheid</p>
       </div>
       <div id="userBadge" class="header-actions hidden">
         <div class="user-badge"><span id="displayUserInfo"></span></div>
@@ -307,6 +382,18 @@
             <div id="startGrammaticaError" class="error-msg"></div>
           </div>
         </div>
+
+        <div id="stepLuister" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">5</span> Kies een luisterles</div>
+          </div>
+          <div id="luisterOptions" class="options-grid" style="margin-bottom: 20px;"></div>
+
+          <div id="luisterSettings" class="hidden fade-in">
+            <button id="startLuisterBtn" class="btn-primary" type="button">Start luisteroefening &rarr;</button>
+            <div id="startLuisterError" class="error-msg"></div>
+          </div>
+        </div>
       </div>
 
       <!-- 3. INGEBOUWDE OEFENCHAT -->
@@ -333,6 +420,34 @@
           <button id="chatSendBtn" type="submit">Verstuur</button>
         </form>
         <div id="chatError" class="error-msg"></div>
+      </div>
+
+      <!-- 3B. LUISTERVAARDIGHEID SCHERM -->
+      <div id="luisterView" class="hidden fade-in">
+        <div class="chat-topbar">
+          <div class="chat-context">
+            <strong id="luisterTitle"></strong>
+            <span id="luisterSubtitle"></span>
+          </div>
+          <button id="luisterBackBtn" class="btn-secondary" type="button">&larr; Iets anders kiezen</button>
+        </div>
+
+        <div class="luister-player-box">
+          <div class="luister-player-title">
+            <span>&#127911; Het volledige gesprek</span>
+          </div>
+          <div class="luister-player-hint">Luister eerst het hele gesprek af. Je kunt de vragen hieronder alvast doorlezen.</div>
+          <audio id="luisterMainAudio" class="luister-audio" controls controlsList="nodownload"></audio>
+        </div>
+
+        <div id="luisterError" class="error-msg"></div>
+
+        <div id="luisterFinishedBar" class="round-finished-bar hidden fade-in">
+          <span id="luisterFinishedText">&#10003; Luisteroefening afgerond!</span>
+          <button id="luisterFinishedNewBtn" class="btn-secondary" type="button" style="background:white;">Kies een nieuwe oefening &rarr;</button>
+        </div>
+
+        <div id="luisterQuestionsList" class="luister-questions-scroll"></div>
       </div>
 
       <!-- 4. DOCENT-DASHBOARD -->
@@ -533,6 +648,7 @@
       selectedOnderdeel: null,
       selectedHoofdstukken: [],
       selectedOnderwerpen: [],
+      selectedLuisterLes: null,
 
       chatMode: "woordjes",
       chatWords: [],
@@ -545,6 +661,10 @@
       lastLeaveTimestamp: 0,
       isRoundFinished: false,
       isAiBusy: false,
+
+      luisterSessionId: null,
+      luisterSessionToken: null,
+      luisterQuestions: [],
 
       dashData: null,
       dashVak: null,
@@ -577,6 +697,7 @@
     const loginSchoolHint = document.getElementById("loginSchoolHint");
     const menuView = document.getElementById("menuView");
     const chatView = document.getElementById("chatView");
+    const luisterView = document.getElementById("luisterView");
     const dashboardView = document.getElementById("dashboardView");
     const studentDetailView = document.getElementById("studentDetailView");
 
@@ -592,6 +713,7 @@
     const stepOnderdeel = document.getElementById("stepOnderdeel");
     const stepWoordjes = document.getElementById("stepWoordjes");
     const stepGrammatica = document.getElementById("stepGrammatica");
+    const stepLuister = document.getElementById("stepLuister");
 
     const vakOptionsEl = document.getElementById("vakOptions");
     const jaarOptionsEl = document.getElementById("jaarOptions");
@@ -599,6 +721,7 @@
     const onderdeelOptionsEl = document.getElementById("onderdeelOptions");
     const hoofdstukOptionsEl = document.getElementById("hoofdstukOptions");
     const onderwerpOptionsEl = document.getElementById("onderwerpOptions");
+    const luisterOptionsEl = document.getElementById("luisterOptions");
 
     const selectAllChaptersBtn = document.getElementById("selectAllChaptersBtn");
 
@@ -612,6 +735,10 @@
     const startGrammaticaBtn = document.getElementById("startGrammaticaBtn");
     const startGrammaticaError = document.getElementById("startGrammaticaError");
 
+    const luisterSettings = document.getElementById("luisterSettings");
+    const startLuisterBtn = document.getElementById("startLuisterBtn");
+    const startLuisterError = document.getElementById("startLuisterError");
+
     const chatTitle = document.getElementById("chatTitle");
     const chatSubtitle = document.getElementById("chatSubtitle");
     const backToMenuBtn = document.getElementById("backToMenuBtn");
@@ -623,6 +750,16 @@
     const chatInput = document.getElementById("chatInput");
     const chatSendBtn = document.getElementById("chatSendBtn");
     const chatError = document.getElementById("chatError");
+
+    const luisterTitle = document.getElementById("luisterTitle");
+    const luisterSubtitle = document.getElementById("luisterSubtitle");
+    const luisterBackBtn = document.getElementById("luisterBackBtn");
+    const luisterMainAudio = document.getElementById("luisterMainAudio");
+    const luisterError = document.getElementById("luisterError");
+    const luisterFinishedBar = document.getElementById("luisterFinishedBar");
+    const luisterFinishedText = document.getElementById("luisterFinishedText");
+    const luisterFinishedNewBtn = document.getElementById("luisterFinishedNewBtn");
+    const luisterQuestionsList = document.getElementById("luisterQuestionsList");
 
     const dashLastUpdated = document.getElementById("dashLastUpdated");
     const refreshDashBtn = document.getElementById("refreshDashBtn");
@@ -663,7 +800,6 @@
     const detailPeriodSelect = document.getElementById("detailPeriodSelect");
     const detailSessionsList = document.getElementById("detailSessionsList");
 
-    // Sluit eventueel geopende stap-tooltips als je ergens anders tikt/klikt
     document.addEventListener("click", () => {
       document.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
     });
@@ -696,8 +832,12 @@
     chatMessages.addEventListener("cut", (e) => e.preventDefault());
     chatMessages.addEventListener("contextmenu", (e) => e.preventDefault());
 
+    luisterQuestionsList.addEventListener("copy", (e) => e.preventDefault());
+    luisterQuestionsList.addEventListener("contextmenu", (e) => e.preventDefault());
+
     function registerPageLeave() {
-      if (chatView.classList.contains("hidden") || state.isRoundFinished) return;
+      const inOefening = !chatView.classList.contains("hidden") || !luisterView.classList.contains("hidden");
+      if (!inOefening || state.isRoundFinished) return;
       const now = Date.now();
       if (now - state.lastLeaveTimestamp < 1500) return;
       state.lastLeaveTimestamp = now;
@@ -748,11 +888,20 @@
     }
 
     function hideAllViews() {
+      stopAllLuisterAudio();
       loginView.classList.add("hidden");
       menuView.classList.add("hidden");
       chatView.classList.add("hidden");
+      luisterView.classList.add("hidden");
       dashboardView.classList.add("hidden");
       studentDetailView.classList.add("hidden");
+    }
+
+    function stopAllLuisterAudio() {
+      try {
+        if (luisterMainAudio) luisterMainAudio.pause();
+        luisterQuestionsList.querySelectorAll("audio").forEach((a) => a.pause());
+      } catch (e) {}
     }
 
     function stopDashAutoRefresh() {
@@ -779,7 +928,7 @@
       loginView.classList.remove("hidden");
       userBadge.classList.add("hidden");
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Oefen woordjes en grammatica";
+      headerSubtitle.textContent = "Oefen woordjes, grammatica en luistervaardigheid";
       studentCodeInput.value = "";
       loginError.textContent = "";
       studentCodeInput.focus();
@@ -813,12 +962,10 @@
       if (state.rol !== "Docent") return;
       const isInDash = !dashboardView.classList.contains("hidden") || !studentDetailView.classList.contains("hidden");
       if (isInDash) {
-        if (!state.menu) {
-          showMenuLoading();
-          const res = await fetch(`/api/menu?school=${encodeURIComponent(SCHOOL_SLUG)}`);
-          const data = await res.json();
-          if (data.ok) state.menu = data.menu;
-        }
+        showMenuLoading();
+        const res = await fetch(`/api/menu?school=${encodeURIComponent(SCHOOL_SLUG)}&refresh=1`);
+        const data = await res.json();
+        if (data.ok) state.menu = data.menu;
         showMenu();
       } else {
         showDashboard();
@@ -833,7 +980,7 @@
       menuView.classList.remove("hidden");
       updateHeaderForUser(false);
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Oefen woordjes en grammatica";
+      headerSubtitle.textContent = "Oefen woordjes, grammatica en luistervaardigheid";
       welcomeBanner.textContent = `Hoi ${state.naam}! Kies hieronder wat je wilt gaan oefenen.`;
 
       if (!state.menu || !state.menu.vakken || state.menu.vakken.length === 0) {
@@ -915,11 +1062,13 @@
       state.selectedOnderdeel = null;
       state.selectedHoofdstukken = [];
       state.selectedOnderwerpen = [];
+      state.selectedLuisterLes = null;
       stepJaar.classList.add("hidden");
       stepPeriode.classList.add("hidden");
       stepOnderdeel.classList.add("hidden");
       stepWoordjes.classList.add("hidden");
       stepGrammatica.classList.add("hidden");
+      stepLuister.classList.add("hidden");
     }
 
     // =========================================================================
@@ -941,6 +1090,7 @@
           state.selectedOnderdeel = null;
           state.selectedHoofdstukken = [];
           state.selectedOnderwerpen = [];
+          state.selectedLuisterLes = null;
           renderVakken();
           renderJaren();
           revealStep(stepJaar);
@@ -948,6 +1098,7 @@
           stepOnderdeel.classList.add("hidden");
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
+          stepLuister.classList.add("hidden");
         });
         vakOptionsEl.appendChild(btn);
       });
@@ -968,12 +1119,14 @@
           state.selectedOnderdeel = null;
           state.selectedHoofdstukken = [];
           state.selectedOnderwerpen = [];
+          state.selectedLuisterLes = null;
           renderJaren();
           renderPeriodes();
           revealStep(stepPeriode);
           stepOnderdeel.classList.add("hidden");
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
+          stepLuister.classList.add("hidden");
         });
         jaarOptionsEl.appendChild(btn);
       });
@@ -993,11 +1146,13 @@
           state.selectedOnderdeel = null;
           state.selectedHoofdstukken = [];
           state.selectedOnderwerpen = [];
+          state.selectedLuisterLes = null;
           renderPeriodes();
           renderOnderdelen();
           revealStep(stepOnderdeel);
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
+          stepLuister.classList.add("hidden");
         });
         periodeOptionsEl.appendChild(btn);
       });
@@ -1024,6 +1179,14 @@
           sub: `${state.selectedPeriode.grammatica.onderwerpen.length} onderwerp(en)`
         });
       }
+      if (state.selectedPeriode.luistervaardigheid) {
+        opties.push({
+          id: "luistervaardigheid",
+          naam: "Luistervaardigheid",
+          icon: "🎧",
+          sub: `${state.selectedPeriode.luistervaardigheid.lessen.length} les(sen)`
+        });
+      }
 
       opties.forEach((opt) => {
         const isSelected = state.selectedOnderdeel === opt.id;
@@ -1044,14 +1207,23 @@
             renderHoofdstukken();
             updateRichtingOptions();
             stepGrammatica.classList.add("hidden");
+            stepLuister.classList.add("hidden");
             woordjesSettings.classList.add("hidden");
             revealStep(stepWoordjes);
-          } else {
+          } else if (opt.id === "grammatica") {
             state.selectedOnderwerpen = [];
             renderOnderwerpen();
             stepWoordjes.classList.add("hidden");
+            stepLuister.classList.add("hidden");
             grammaticaSettings.classList.add("hidden");
             revealStep(stepGrammatica);
+          } else {
+            state.selectedLuisterLes = null;
+            renderLuisterLessen();
+            stepWoordjes.classList.add("hidden");
+            stepGrammatica.classList.add("hidden");
+            luisterSettings.classList.add("hidden");
+            revealStep(stepLuister);
           }
         });
         onderdeelOptionsEl.appendChild(btn);
@@ -1106,7 +1278,6 @@
       }
     }
 
-    // Grammatica: slechts 1 onderwerp aanklikbaar
     function renderOnderwerpen() {
       onderwerpOptionsEl.innerHTML = "";
       if (!state.selectedPeriode || !state.selectedPeriode.grammatica) return;
@@ -1126,6 +1297,26 @@
       });
     }
 
+    function renderLuisterLessen() {
+      luisterOptionsEl.innerHTML = "";
+      if (!state.selectedPeriode || !state.selectedPeriode.luistervaardigheid) return;
+      const lessen = state.selectedPeriode.luistervaardigheid.lessen;
+      lessen.forEach((les) => {
+        const isSelected = state.selectedLuisterLes && state.selectedLuisterLes.id === les.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        const subTekst = `${les.cefr ? les.cefr + " • " : ""}${les.aantalVragen} vragen`;
+        btn.innerHTML = `<span>${escapeHtml(les.naam)}</span><span class="option-sub">${escapeHtml(subTekst)}</span>`;
+        btn.addEventListener("click", () => {
+          state.selectedLuisterLes = les;
+          renderLuisterLessen();
+          revealStep(luisterSettings);
+        });
+        luisterOptionsEl.appendChild(btn);
+      });
+    }
+
     function revealStep(el) {
       if (el.classList.contains("hidden")) {
         el.classList.remove("hidden");
@@ -1135,7 +1326,7 @@
     }
 
     // =========================================================================
-    // STARTEN VAN WOORDJES OF GRAMMATICA
+    // STARTEN VAN WOORDJES, GRAMMATICA OF LUISTERVAARDIGHEID
     // =========================================================================
     startWoordjesBtn.addEventListener("click", async () => {
       startWoordjesError.textContent = "";
@@ -1228,6 +1419,264 @@
       }
     });
 
+    startLuisterBtn.addEventListener("click", async () => {
+      if (!state.selectedLuisterLes) return;
+      startLuisterError.textContent = "";
+      startLuisterBtn.disabled = true;
+      startLuisterBtn.textContent = state.selectedLuisterLes.audioKlaar
+        ? "Luisteroefening openen..."
+        : "Audio voorbereiden (eerste keer ~5 sec)...";
+
+      try {
+        const res = await fetch("/api/start-luistervaardigheid", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            code: state.code,
+            naam: state.naam,
+            vak: state.selectedVak.naam,
+            jaar: state.selectedJaar.naam,
+            periode: state.selectedPeriode.naam,
+            lesId: state.selectedLuisterLes.id
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          startLuisterError.textContent = data.error || "Kon de luisterles niet starten.";
+          return;
+        }
+        state.selectedLuisterLes.audioKlaar = true;
+        state.luisterSessionId = data.sessionId;
+        state.luisterSessionToken = data.sessionToken;
+        state.luisterQuestions = data.questions || [];
+        openLuisterView(data);
+      } catch (err) {
+        startLuisterError.textContent = "Verbinding met de server mislukt.";
+      } finally {
+        startLuisterBtn.disabled = false;
+        startLuisterBtn.innerHTML = "Start luisteroefening &rarr;";
+      }
+    });
+
+    // =========================================================================
+    // LUISTERVAARDIGHEID WEERGAVE & 3-STAPPEN FEEDBACK
+    // =========================================================================
+    function openLuisterView(data) {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.remove("wide");
+      luisterView.classList.remove("hidden");
+      headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Luistervaardigheid";
+
+      luisterError.textContent = "";
+      luisterFinishedBar.classList.add("hidden");
+      state.chatStartTime = Date.now();
+      state.leaveCount = 0;
+      state.lastLeaveTimestamp = 0;
+      state.isRoundFinished = false;
+
+      luisterTitle.textContent = `${state.selectedVak.naam} — ${data.titel}`;
+      luisterSubtitle.textContent = `${data.cefr ? data.cefr + " • " : ""}${data.questions.length} vragen`;
+
+      luisterMainAudio.src = data.fullAudioUrl || "";
+      luisterMainAudio.load();
+
+      renderLuisterQuestions(data.questions || []);
+    }
+
+    function renderLuisterQuestions(questions) {
+      luisterQuestionsList.innerHTML = "";
+      const letters = ["A", "B", "C", "D"];
+
+      questions.forEach((q, idx) => {
+        const card = document.createElement("div");
+        card.className = "luister-q-card";
+        card.id = `luisterCard_${q.id}`;
+        card.dataset.done = "0";
+        card.dataset.busy = "0";
+
+        const optsHtml = (q.options || [])
+          .map(
+            (opt, oIdx) => `
+              <button type="button" class="luister-opt-btn" data-opt-idx="${oIdx}">
+                <span class="luister-opt-letter">${letters[oIdx] || oIdx + 1})</span>
+                <span>${escapeHtml(opt)}</span>
+              </button>
+            `
+          )
+          .join("");
+
+        card.innerHTML = `
+          <div class="luister-q-head">
+            <span class="luister-q-num">Vraag ${idx + 1} van ${questions.length}</span>
+            <span id="luisterBadge_${q.id}" class="badge badge-neutral">Kies een antwoord</span>
+          </div>
+          <div class="luister-q-text">${escapeHtml(q.question)}</div>
+          <div class="luister-options">${optsHtml}</div>
+          <div id="luisterFb_${q.id}" class="hidden"></div>
+        `;
+
+        card.querySelectorAll(".luister-opt-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const optIdx = Number(btn.dataset.optIdx);
+            submitLuisterAnswer(q.id, optIdx, btn, card);
+          });
+        });
+
+        luisterQuestionsList.appendChild(card);
+      });
+    }
+
+    function highlightTextSafe(rawText, snippets) {
+      let html = escapeHtml(rawText);
+      const cleanSnippets = (snippets || [])
+        .map((s) => String(s || "").trim())
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length);
+
+      cleanSnippets.forEach((snip) => {
+        const escSnip = escapeHtml(snip).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(`(${escSnip})`, "gi");
+        html = html.replace(re, `<mark class="luister-highlight">$1</mark>`);
+      });
+      return html;
+    }
+
+    async function submitLuisterAnswer(qId, optIdx, clickedBtn, card) {
+      if (card.dataset.done === "1" || card.dataset.busy === "1" || clickedBtn.disabled) return;
+      luisterError.textContent = "";
+      card.dataset.busy = "1";
+
+      const allBtns = Array.from(card.querySelectorAll(".luister-opt-btn"));
+      allBtns.forEach((b) => { b.disabled = true; });
+
+      const badge = document.getElementById(`luisterBadge_${qId}`);
+      const fbBox = document.getElementById(`luisterFb_${qId}`);
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+      const letters = ["A", "B", "C", "D"];
+
+      try {
+        const res = await fetch("/api/luister-antwoord", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            code: state.code,
+            sessionId: state.luisterSessionId,
+            sessionToken: state.luisterSessionToken,
+            questionId: qId,
+            selectedOptionIndex: optIdx,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          luisterError.textContent = data.error || "Kon je antwoord niet controleren.";
+          allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
+          card.dataset.busy = "0";
+          return;
+        }
+
+        if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
+
+        if (data.goed) {
+          card.dataset.done = "1";
+          card.classList.add("q-done-good");
+          clickedBtn.classList.add("opt-correct");
+          badge.className = "badge badge-good";
+          badge.textContent = data.poging === 1 ? "✓ In 1x goed" : "✓ Goed";
+          fbBox.className = "luister-feedback luister-fb-good fade-in";
+          fbBox.innerHTML = `<strong>&#10003; Goed zo!</strong> ${escapeHtml(data.explanation || "")}`;
+        } else if (data.stap === 1) {
+          clickedBtn.classList.add("opt-wrong");
+          clickedBtn.dataset.eliminated = "1";
+          badge.className = "badge badge-mid";
+          badge.textContent = "Poging 2 (audiohint)";
+          fbBox.className = "luister-feedback luister-fb-audio fade-in";
+
+          if (data.hintAudioUrl) {
+            fbBox.innerHTML = `
+              <div><strong>&#127911; Nog niet goed!</strong> Luister nog eens goed naar dit fragment uit het gesprek:</div>
+              <audio class="luister-audio" style="margin-top:8px;" controls controlsList="nodownload" src="${escapeHtml(data.hintAudioUrl)}"></audio>
+              <div class="luister-hint-status" style="margin-top:6px; font-size:0.8rem; font-weight:600;">Klik eerst op &#9654; hierboven om het fragment te beluisteren, daarna kun je opnieuw kiezen.</div>
+            `;
+            const hintAudio = fbBox.querySelector("audio");
+            const statusEl = fbBox.querySelector(".luister-hint-status");
+            let unlocked = false;
+            const unlockButtons = () => {
+              if (unlocked) return;
+              unlocked = true;
+              allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
+              if (statusEl) statusEl.textContent = "Je kunt nu opnieuw een antwoord kiezen!";
+            };
+
+            hintAudio.addEventListener("play", () => {
+              try { luisterMainAudio.pause(); } catch (e) {}
+              setTimeout(unlockButtons, 1500);
+            });
+            hintAudio.addEventListener("ended", unlockButtons);
+            hintAudio.addEventListener("error", unlockButtons);
+          } else {
+            fbBox.innerHTML = `<strong>Nog niet goed!</strong> Probeer het nog eens.`;
+            allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
+          }
+        } else if (data.stap === 2) {
+          clickedBtn.classList.add("opt-wrong");
+          clickedBtn.dataset.eliminated = "1";
+          badge.className = "badge badge-mid";
+          badge.textContent = "Poging 3 (tekststeun)";
+          fbBox.className = "luister-feedback luister-fb-text fade-in";
+
+          const linesHtml = (data.hintLines || [])
+            .map(
+              (ln) =>
+                `<div class="luister-line"><strong>${escapeHtml(ln.speakerName)}:</strong> ${highlightTextSafe(ln.text, data.highlightSnippets)}</div>`
+            )
+            .join("");
+
+          fbBox.innerHTML = `
+            <div><strong>&#128221; Nog niet helemaal goed.</strong> Lees dit stukje uit het gesprek mee:</div>
+            ${linesHtml}
+          `;
+          allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
+        } else {
+          // Stap 3: 3x fout -> juiste antwoord + uitleg
+          card.dataset.done = "1";
+          card.classList.add("q-done-fail");
+          clickedBtn.classList.add("opt-wrong");
+          const correctBtn = allBtns[Number(data.correctOptionIndex)];
+          if (correctBtn) correctBtn.classList.add("opt-correct");
+
+          badge.className = "badge badge-low";
+          badge.textContent = "Uitleg bekeken";
+          fbBox.className = "luister-feedback luister-fb-final fade-in";
+          const juisteLetter = letters[Number(data.correctOptionIndex)] || "";
+          fbBox.innerHTML = `<strong>Helaas! Het juiste antwoord is ${juisteLetter}.</strong> ${escapeHtml(data.explanation || "")}`;
+        }
+
+        if (data.afgerond) {
+          state.isRoundFinished = true;
+          luisterFinishedText.textContent = `✓ Luisteroefening afgerond! Je had ${data.eersteKeerGoed} van de ${data.totaalVragen} vragen in één keer goed.`;
+          luisterFinishedBar.classList.remove("hidden");
+          luisterFinishedBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      } catch (err) {
+        luisterError.textContent = "Verbinding verbroken. Probeer je keuze nog eens aan te klikken.";
+        allBtns.forEach((b) => { if (b.dataset.eliminated !== "1") b.disabled = false; });
+      } finally {
+        card.dataset.busy = "0";
+      }
+    }
+
+    luisterBackBtn.addEventListener("click", () => showMenu());
+    luisterFinishedNewBtn.addEventListener("click", () => showMenu());
+
+    // =========================================================================
+    // CHAT VIEW (WOORDJES & GRAMMATICA)
+    // =========================================================================
     function openChatView(title, subtitle, firstAiReply) {
       stopDashAutoRefresh();
       hideAllViews();
@@ -1547,7 +1996,6 @@
         state.dashVak = vakkenList.length === 1 ? vakkenList[0] : "ALLE";
       }
 
-      // 1. Kies klas
       const klassenSet = new Set();
       state.dashData.students.forEach((s) => klassenSet.add(s.klas || "Algemeen"));
       const klassen = Array.from(klassenSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -1584,7 +2032,6 @@
 
       const targetYearNum = extractYearNum(state.dashKlas);
 
-      // 2. Kies periode (over zowel Grammatica als Woordjes)
       const periodeSet = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -1592,7 +2039,7 @@
           (v.jaren || []).forEach((j) => {
             if (targetYearNum && extractYearNum(j.naam) !== targetYearNum) return;
             (j.periodes || []).forEach((p) => {
-              if (p.grammatica || p.woordjes) periodeSet.add(p.naam);
+              if (p.grammatica || p.woordjes || p.luistervaardigheid) periodeSet.add(p.naam);
             });
           });
         });
@@ -1638,7 +2085,6 @@
         dashPeriodePills.appendChild(btn);
       });
 
-      // 3. Kies onderdeel (alleen beschikbare onderdelen in deze periode)
       const beschikbaarOnderdelen = new Set();
       if (state.dashData.menu && state.dashData.menu.vakken) {
         state.dashData.menu.vakken.forEach((v) => {
@@ -1649,6 +2095,7 @@
               if (p.naam.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
               if (p.grammatica) beschikbaarOnderdelen.add("Grammatica");
               if (p.woordjes) beschikbaarOnderdelen.add("Woordjes");
+              if (p.luistervaardigheid) beschikbaarOnderdelen.add("Luistervaardigheid");
             });
           });
         });
@@ -1657,12 +2104,12 @@
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
         if (targetYearNum && extractYearNum(s.jaar) !== targetYearNum) return;
         if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
-        if (s.onderdeel === "Grammatica" || s.onderdeel === "Woordjes") {
+        if (s.onderdeel === "Grammatica" || s.onderdeel === "Woordjes" || s.onderdeel === "Luistervaardigheid") {
           beschikbaarOnderdelen.add(s.onderdeel);
         }
       });
 
-      const onderdelen = ["Grammatica", "Woordjes"].filter((o) => beschikbaarOnderdelen.has(o));
+      const onderdelen = ["Grammatica", "Woordjes", "Luistervaardigheid"].filter((o) => beschikbaarOnderdelen.has(o));
       if (onderdelen.length === 0) onderdelen.push("Grammatica", "Woordjes");
 
       dashOnderdeelRow.classList.remove("hidden");
@@ -1683,8 +2130,12 @@
         dashOnderdeelPills.appendChild(btn);
       });
 
-      // 4. Zoom in op onderwerp / hoofdstuk
-      const prefix = state.dashOnderdeel === "Woordjes" ? "4. Kies hoofdstuk" : "4. Kies onderwerp";
+      const prefix =
+        state.dashOnderdeel === "Woordjes"
+          ? "4. Kies hoofdstuk"
+          : state.dashOnderdeel === "Luistervaardigheid"
+          ? "4. Kies luisterles"
+          : "4. Kies onderwerp";
       dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
       dashOnderwerpRow.classList.remove("hidden");
       dashOnderwerpPills.innerHTML = "";
@@ -1709,6 +2160,12 @@
                   state.dashPeriodTopicSet.add(h.naam.toLowerCase());
                 });
               }
+              if (state.dashOnderdeel === "Luistervaardigheid" && p.luistervaardigheid) {
+                (p.luistervaardigheid.lessen || []).forEach((l) => {
+                  ondSet.add(l.naam);
+                  state.dashPeriodTopicSet.add(l.naam.toLowerCase());
+                });
+              }
             });
           });
         });
@@ -1727,7 +2184,7 @@
       const onderwerpen = Array.from(ondSet).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
       if (onderwerpen.length === 0) {
         state.dashOnderwerp = null;
-        dashOnderwerpPills.innerHTML = `<span class="filter-hint">Nog geen ${state.dashOnderdeel === "Woordjes" ? "hoofdstukken" : "onderwerpen"} in deze periode.</span>`;
+        dashOnderwerpPills.innerHTML = `<span class="filter-hint">Nog geen items in deze periode.</span>`;
       } else {
         if (!state.dashOnderwerp || !onderwerpen.includes(state.dashOnderwerp)) {
           state.dashOnderwerp = onderwerpen[0];
@@ -1742,7 +2199,6 @@
         });
       }
 
-      // 4b. Richting-keuze bij Woordjes (onder 4. Kies hoofdstuk)
       if (state.dashOnderdeel === "Woordjes" && state.dashOnderwerp) {
         dashRichtingRow.classList.remove("hidden");
         const heeftOudeZonderRichting = state.dashData.sessions.some(
@@ -1875,6 +2331,10 @@
         dashLeftPanelTitle.innerHTML = `<span>Top-5 struikelwoorden van de klas</span>`;
         dashLastColHeader.textContent = "Foute woordjes (laatste)";
         renderTopWordsPanel(matchingSessions);
+      } else if (state.dashOnderdeel === "Luistervaardigheid") {
+        dashLeftPanelTitle.innerHTML = `<span>Welke feedbackstappen waren nodig?</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
+        dashLastColHeader.textContent = "Nodige hulp / stappen";
+        renderStepsChart(matchingSessions);
       } else {
         dashLeftPanelTitle.innerHTML = `<span>Wat vinden leerlingen moeilijk? (Stappen)</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
         dashLastColHeader.textContent = "Vastgelopen bij stappen";
@@ -2359,7 +2819,6 @@
         ses.timestampMs > latestFinMs
       );
 
-      // Periode-keuzemenu (alleen tonen als leerling sessies in >1 periode heeft)
       const periods = Array.from(
         new Set(allStudentSessions.map((s) => s.periode).filter((p) => p && p !== "-"))
       ).sort((a, b) => a.localeCompare(b, "nl", { numeric: true }));
@@ -2386,6 +2845,7 @@
         all: periodFiltered.length,
         grammatica: periodFiltered.filter((s) => s.onderdeel === "Grammatica").length,
         woordjes: periodFiltered.filter((s) => s.onderdeel === "Woordjes").length,
+        luistervaardigheid: periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid").length,
         unfinished: periodFiltered.filter((s) => s.status === "bezig").length
       };
 
@@ -2393,6 +2853,7 @@
         { key: "all", label: `Alles (${dCounts.all})`, count: dCounts.all },
         { key: "grammatica", label: `Grammatica (${dCounts.grammatica})`, count: dCounts.grammatica },
         { key: "woordjes", label: `Woordjes (${dCounts.woordjes})`, count: dCounts.woordjes },
+        { key: "luistervaardigheid", label: `Luistervaardigheid (${dCounts.luistervaardigheid})`, count: dCounts.luistervaardigheid },
         { key: "unfinished", label: `⏸️ Niet afgemaakt (${dCounts.unfinished})`, count: dCounts.unfinished }
       ];
 
@@ -2409,11 +2870,12 @@
         visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Grammatica");
       } else if (state.detailFilter === "woordjes") {
         visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Woordjes");
+      } else if (state.detailFilter === "luistervaardigheid") {
+        visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid");
       } else if (state.detailFilter === "unfinished") {
         visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
       }
 
-      // Alleen een écht live lopende sessie staat bovenaan; de rest puur op tijd (nieuwste eerst)
       const newestFirst = [...visibleSessions].sort((a, b) => {
         const aLive = isSessionLiveNow(a);
         const bLive = isSessionLiveNow(b);
@@ -2460,6 +2922,13 @@
                 ? `<ul class="mistake-list">${mistakes.map((m) => `<li>${formatMistakeHtml(m)}</li>`).join("")}</ul>`
                 : " Geen";
 
+            const stappenKop =
+              ses.onderdeel === "Woordjes"
+                ? "Hulp bij woordjes:"
+                : ses.onderdeel === "Luistervaardigheid"
+                ? "Nodige feedbackstappen:"
+                : "Vastgelopen bij stappen:";
+
             return `
               <div class="session-card">
                 <div class="session-card-head">
@@ -2471,7 +2940,7 @@
                   </div>
                 </div>
                 <div class="dash-meta">${escapeHtml(ses.datum)}</div>
-                <div class="session-detail-line"><strong>${ses.onderdeel === "Woordjes" ? "Hulp bij woordjes:" : "Vastgelopen bij stappen:"}</strong>${stappenHtml}</div>
+                <div class="session-detail-line"><strong>${stappenKop}</strong>${stappenHtml}</div>
                 <div class="session-detail-line"><strong>Foute antwoorden:</strong>${mistakesHtml}</div>
               </div>
             `;
@@ -2539,4 +3008,3 @@
   </script>
 </body>
 </html>
-```
