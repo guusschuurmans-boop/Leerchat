@@ -416,7 +416,11 @@ function bouwKandidaten(goedAntwoordRaw, opties = {}) {
 
 function checkAntwoordSlim(leerlingAntwoord, goedAntwoordRaw, opties = {}) {
   const userNorm = normalizeText(leerlingAntwoord);
-  if (!userNorm || userNorm === "?" || userNorm === "weet ik niet" || userNorm === "geen idee" || userNorm === "idk") {
+  if (
+    !userNorm ||
+    userNorm === "?" ||
+    /^(weet ik niet|ik weet het niet|weet het niet|geen idee|geen flauw idee|idk|snap ik niet|ik snap het niet|laat maar|overslaan)$/.test(userNorm)
+  ) {
     return { status: "FOUT_DIRECT" };
   }
 
@@ -1249,8 +1253,7 @@ async function vraagAiWoordjesSynoniem(state, item, leerlingAntwoord) {
 
   if (state.poging === 1 && !heeftServerAfleiders) {
     const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Geldig synoniem/vertaling (negeer hoofdletters/lidwoord/haakjes)?
-JSON: {"goed":bool,"offTopic":bool,"juisteLetter":"A"|"B"|"C"|"D"|"","reactie":str}.
-offTopic=ALLEEN kletsen/schelden/vraag buiten oefening (NOOIT bij foute vertaling).
+JSON: {"goed":bool,"juisteLetter":"A"|"B"|"C"|"D"|"","reactie":str}.
 Bij fout: zet in reactie dat het nog niet klopt + 4 opties A-D onder elkaar, en juisteLetter van "${goedAntwoord}".`;
 
     return callVertexGeminiJSON(
@@ -1262,7 +1265,7 @@ Bij fout: zet in reactie dat het nog niet klopt + 4 opties A-D onder elkaar, en 
   }
 
   const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Geldig synoniem/vertaling (negeer hoofdletters/lidwoord/haakjes)?
-JSON: {"goed":bool,"offTopic":bool} (offTopic=ALLEEN kletsen/schelden/vraag buiten oefening, NOOIT bij foute vertaling).`;
+JSON: {"goed":bool}.`;
 
   return callVertexGeminiJSON(
     `Woordjes-synoniem-poging-${state.poging}`,
@@ -1273,43 +1276,11 @@ JSON: {"goed":bool,"offTopic":bool} (offTopic=ALLEEN kletsen/schelden/vraag buit
 }
 
 async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
-  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel antwoord op hoofdvraag (negeer hoofdletters, spaties en leestekens; wees STRENG op spelling en accenten; los woord, hele zin of weggelaten onderwerp zoals nosotros mag).
-JSON: {"goed":bool,"offTopic":bool}.
-offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).`;
-
-  const userMsg = `Vraag: "${hoofdvraag.vraag}"\nGoed: "${hoofdvraag.antwoord}"\nLeerling: "${leerlingAntwoord}"`;
-  return callVertexGeminiJSON("Grammatica-hoofdvraag", systemPrompt, userMsg, "MINIMAL");
-}
-
-async function vraagAiGrammaticaStapPoging1(state, hoofdvraag, stap, plan, leerlingAntwoord, isLaatsteStap) {
-  const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
-  const eerdereAntwoorden = (state.stapAntwoorden || []).length > 0
-    ? state.stapAntwoorden.join(" | ")
-    : "geen";
-
-  const strengRegel = isLaatsteStap
-    ? `Beoordeel het antwoord op deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens, maar wees STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
-    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" allemaal goed).`;
-
-  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
-JSON: {"goed":bool,"offTopic":bool}.
-offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).
-${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
-
-  const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
-Eerdere stappen: ${eerdereAntwoorden}
-Stap ${stap.nummer}: "${huidigeStapTekst}"
-Antwoord: "${leerlingAntwoord}"`;
-
-  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-1`, systemPrompt, userMsg, "MINIMAL");
-}
-
-async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
   const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel antwoord op hoofdvraag.
 - Negeer hoofdletters, spaties en leestekens, maar wees STRENG op spelling en accenten.
 - Geldige vertaling/synoniem van de opgave (zoals gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp (zoals nosotros) is goed, mits persoon, getal, tijd en grammatica exact kloppen.
 JSON: {"goed":bool,"offTopic":bool}.
-offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).`;
+offTopic=true ALLEEN bij begroeten, schelden of niet-schoolse praat (NOOIT bij een poging tot antwoord).`;
 
   const userMsg = `Vraag: "${hoofdvraag.vraag}"\nGoed: "${hoofdvraag.antwoord}"\nLeerling: "${leerlingAntwoord}"`;
   return callVertexGeminiJSON("Grammatica-hoofdvraag", systemPrompt, userMsg, "MINIMAL");
@@ -1323,11 +1294,11 @@ async function vraagAiGrammaticaStapPoging1(state, hoofdvraag, stap, plan, leerl
 
   const strengRegel = isLaatsteStap
     ? `Beoordeel het antwoord op deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; wees STRENG op spelling en accenten. Geldige vertaling/synoniem van de opgave (gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp mag, mits persoon, getal, tijd en grammatica exact kloppen.`
-    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" allemaal goed).`;
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" allemaal goed). Bestaat het goede stap-antwoord uit meerdere woorden of delen, dan moeten die er allemaal in staan.`;
 
   const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
 JSON: {"goed":bool,"offTopic":bool}.
-offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).
+offTopic=true ALLEEN bij begroeten, schelden of niet-schoolse praat (NOOIT bij een poging tot antwoord).
 ${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
 
   const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
@@ -1353,15 +1324,15 @@ async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerl
 
   const strengRegel = isLaatsteStap
     ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten. Geldige vertaling/synoniem van de opgave (gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp mag, mits persoon, getal, tijd en grammatica exact kloppen.`
-    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" goed).`;
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" goed). Bestaat het goede stap-antwoord uit meerdere woorden of delen, dan moeten die er allemaal in staan.`;
 
   const foutInstructie = isLaatsteStap
     ? `Bij goed=false: zet "${hoofdvraag.antwoord}" in "stapAntwoord", en geef in "uitleg" het goede eindantwoord (**${hoofdvraag.antwoord}**) + max 1-2 korte zinnen uitleg.`
-    : `Bij goed=false: zet ALLEEN het korte goede antwoord op Stap ${stap.nummer} in "stapAntwoord". Geef in "uitleg" dat goede stap-antwoord en leg in max 1 korte zin ALLEEN uit hoe je dit in het woord of de zin ziet. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") en noem NOOIT antwoorden of begrippen die bij "Komende stappen" horen!`;
+    : `Bij goed=false: zet het volledige goede antwoord op alleen Stap ${stap.nummer} in "stapAntwoord". Geef in "uitleg" dat goede stap-antwoord en leg in max 1 korte zin ALLEEN uit hoe je dit in het woord of de zin ziet. VERBOD: noem NOOIT het eindantwoord ("${hoofdvraag.antwoord}") en noem NOOIT antwoorden of begrippen die bij "Komende stappen" horen!`;
 
   const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
 JSON: {"goed":bool,"offTopic":bool,"stapAntwoord":str,"uitleg":str}.
-offTopic=ALLEEN kletsen/ander vak (bij goed=true of offTopic=true: zet "stapAntwoord":"" en "uitleg":"").
+offTopic=true ALLEEN bij begroeten, schelden of niet-schoolse praat (NOOIT bij een poging tot antwoord; bij goed=true of offTopic=true: zet "stapAntwoord":"" en "uitleg":"").
 ${foutInstructie}
 ${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
 
@@ -1372,7 +1343,6 @@ Antwoord: "${leerlingAntwoord}"`;
 
   return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "LOW");
 }
-
 // ============================================================================
 // API ROUTES
 // ============================================================================
@@ -2058,7 +2028,6 @@ app.post("/api/chat", async (req, res) => {
       const cached = heeftServerAfleiders ? await getCachedJudgment(school, cacheKey) : null;
 
       let isGoed = false;
-      let isOffTopic = false;
       let aiBackupReactie = "";
       let aiBackupLetter = "";
       let tokenDebug = null;
@@ -2074,12 +2043,11 @@ app.post("/api/chat", async (req, res) => {
         if (!aiRes.ok) return res.json({ ok: false, error: aiRes.error });
 
         tokenDebug = aiRes.debug;
-        isOffTopic = Boolean(aiRes.data.offTopic ?? aiRes.data.o);
         isGoed = Boolean(aiRes.data.goed ?? aiRes.data.g);
         aiBackupReactie = String(aiRes.data.reactie || "");
         aiBackupLetter = String(aiRes.data.juisteLetter || "");
 
-        if (!isOffTopic && heeftServerAfleiders) {
+        if (heeftServerAfleiders) {
           await slaSynoniemOp(school, {
             cacheKey,
             onderdeel: "woordjes",
@@ -2092,19 +2060,6 @@ app.post("/api/chat", async (req, res) => {
             goed: isGoed
           });
         }
-      }
-
-      if (isOffTopic) {
-        saveSession(state);
-        const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n${formatWoordVraag(state)}`;
-        return res.json({
-          ok: true,
-          sessionId: state.sessionId,
-          reply,
-          history: buildHistoryForClient(state, reply),
-          rondeAfgerond: false,
-          ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
-        });
       }
 
       if (isGoed) {
@@ -2607,7 +2562,6 @@ app.post("/api/chat", async (req, res) => {
     let moetOverslaan = false;
     if (stapAntwoord) {
       moetOverslaan = slaStapAntwoordOp(state, huidigeStapObj, stapAntwoord, volgendeStapObj);
-      // Markeer in stapAntwoorden voor AI-context dat deze stap is uitgelegd
       if (state.stapAntwoorden.length > 0) {
         state.stapAntwoorden[state.stapAntwoorden.length - 1] += " (uitgelegd)";
       }
