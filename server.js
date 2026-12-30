@@ -1,8 +1,16 @@
 const express = require("express");
 const path = require("path");
+const fs = require("fs");
+const os = require("os");
 const crypto = require("crypto");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
 const { createClient } = require("@supabase/supabase-js");
 const { GoogleGenAI } = require("@google/genai");
+const textToSpeech = require("@google-cloud/text-to-speech");
+const ffmpegPath = require("ffmpeg-static");
+
+const execFileAsync = promisify(execFile);
 
 const app = express();
 app.set("trust proxy", 1);
@@ -18,6 +26,9 @@ const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
 const VERTEX_LOCATION = (process.env.VERTEX_LOCATION || "global").trim();
 const VERTEX_MODEL = (process.env.VERTEX_MODEL || "gemini-3.5-flash-lite").trim();
 const DEBUG_AI_TOKENS = process.env.DEBUG_AI_TOKENS !== "false";
+
+const AUDIO_BUCKET = "audio";
+const STANDAARD_PAUZE_MS = 450;
 
 const ONLINE_MINUTEN = 3;
 const LIVE_SESSIE_MAX_UUR = 3;
@@ -42,9 +53,11 @@ const rateLimitMap = new Map();
 const ipFoutMap = new Map();
 const sessionMap = new Map();
 const synoniemCache = new Map();
+const luisterAudioLocks = new Map();
 
 let cachedProjectId = (process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT || "").trim();
 let vertexAIClient = null;
+let ttsClient = null;
 
 async function getVertexClient() {
   if (vertexAIClient) return vertexAIClient;
@@ -62,6 +75,13 @@ async function getVertexClient() {
     location: VERTEX_LOCATION
   });
   return vertexAIClient;
+}
+
+function getTtsClient() {
+  if (!ttsClient) {
+    ttsClient = new textToSpeech.TextToSpeechClient();
+  }
+  return ttsClient;
 }
 
 // ============================================================================
@@ -166,6 +186,10 @@ function formatDuur(startTijdMs, fallbackSeconden) {
 }
 
 function buildLiveBezigTekst(state) {
+  if (state.mode === "luistervaardigheid") {
+    const klaar = Object.values(state.questionStates || {}).filter((qs) => qs.afgerond).length;
+    return `Luistervaardigheid: ${state.onderwerpenStr} (${klaar}/${state.items.length} · goed: ${state.eersteKeerGoed})`;
+  }
   const label = state.mode === "grammatica" ? "Grammatica" : "Woordjes";
   if (state.inHerhaalronde) {
     return `${label}: ${state.onderwerpenStr} (Herhaalronde ${state.herhaalIndex + 1}/${state.fouteItems.length} · goed: ${state.eersteKeerGoed})`;
@@ -260,6 +284,250 @@ async function controleerEnTelAiLimiet(school, rawCode, telMeeVoorLimiet = true)
   }
   rateLimitMap.set(rateKey, huidig + 1);
   return { toegestaan: true };
+}
+
+// ============================================================================
+// AUTOMATISCHE AUDIO-GENERATIE VOOR LUISTERVAARDIGHEID (1x PER LES)
+// ============================================================================
+function maakStilteWav(pad, duurMs, sampleRate = 24000) {
+  const aantalSamples = Math.max(1, Math.round((sampleRate * duurMs) / 1000));
+  const dataGrootte = aantalSamples * 2;
+  const buffer = Buffer.alloc(44 + dataGrootte);
+
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + dataGrootte, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(dataGrootte, 40);
+
+  fs.writeFileSync(pad, buffer);
+}
+
+async function plakAudioAanElkaar(invoerBestanden, uitvoerBestand) {
+  if (invoerBestanden.length === 0) {
+    throw new Error("Geen audiobestanden om samen te voegen.");
+  }
+  if (invoerBestanden.length === 1) {
+    fs.copyFileSync(invoerBestanden[0], uitvoerBestand);
+    return;
+  }
+
+  const inputArgs = [];
+  const formatFilters = [];
+  const concatInputs = [];
+
+  invoerBestanden.forEach((bestand, idx) => {
+    inputArgs.push("-i", bestand);
+    formatFilters.push(`[${idx}:a]aformat=sample_rates=24000:channel_layouts=mono[a${idx}]`);
+    concatInputs.push(`[a${idx}]`);
+  });
+
+  const filterComplex =
+    formatFilters.join(";") +
+    ";" +
+    concatInputs.join("") +
+    `concat=n=${invoerBestanden.length}:v=0:a=1[out]`;
+
+  await execFileAsync(ffmpegPath, [
+    ...inputArgs,
+    "-filter_complex",
+    filterComplex,
+    "-map",
+    "[out]",
+    "-c:a",
+    "libmp3lame",
+    "-b:a",
+    "128k",
+    "-y",
+    uitvoerBestand
+  ]);
+}
+
+async function spreekZinIn(tekst, voiceName, fallbackTaalCode) {
+  const taalMatch = String(voiceName || "").match(/^([a-z]{2,3}-[A-Z]{2})/);
+  const languageCode = taalMatch ? taalMatch[1] : fallbackTaalCode || "es-ES";
+
+  const request = {
+    input: { text: tekst },
+    voice: {
+      languageCode,
+      ...(voiceName ? { name: voiceName } : {})
+    },
+    audioConfig: {
+      audioEncoding: "MP3",
+      sampleRateHertz: 24000
+    }
+  };
+
+  const [response] = await getTtsClient().synthesizeSpeech(request);
+  return response.audioContent;
+}
+
+async function uploadAudioNaarSupabase(lokaalPad, storagePad, versieTag) {
+  const buffer = fs.readFileSync(lokaalPad);
+  const { error } = await supabase.storage.from(AUDIO_BUCKET).upload(storagePad, buffer, {
+    contentType: "audio/mpeg",
+    upsert: true
+  });
+  if (error) throw new Error(`Upload mislukt (${storagePad}): ${error.message}`);
+
+  const { data } = supabase.storage.from(AUDIO_BUCKET).getPublicUrl(storagePad);
+  return `${data.publicUrl}?v=${versieTag}`;
+}
+
+async function genereerEnSlaLuisterAudioOp(les) {
+  console.log(`🎧 Audio aanmaken voor luisterles "${les.titel}" (${les.school}/${les.slug})...`);
+  const werkMap = fs.mkdtempSync(path.join(os.tmpdir(), "leerchat-audio-"));
+  const versieTag = Date.now();
+
+  try {
+    const lessonData = JSON.parse(JSON.stringify(les.lesson_data || {}));
+    const speakers = Array.isArray(lessonData.speakers) ? lessonData.speakers : [];
+    const dialogue = Array.isArray(lessonData.dialogue) ? lessonData.dialogue : [];
+    const questions = Array.isArray(lessonData.questions) ? lessonData.questions : [];
+
+    if (dialogue.length === 0) {
+      throw new Error("Geen dialoogzinnen gevonden in lesson_data.");
+    }
+
+    const speakerMap = new Map(speakers.map((s) => [s.id, s]));
+    const stilteCache = new Map();
+
+    const haalStilteBestand = (ms) => {
+      const duur = Number(ms) > 0 ? Number(ms) : STANDAARD_PAUZE_MS;
+      if (!stilteCache.has(duur)) {
+        const pad = path.join(werkMap, `stilte_${duur}.wav`);
+        maakStilteWav(pad, duur);
+        stilteCache.set(duur, pad);
+      }
+      return stilteCache.get(duur);
+    };
+
+    const lokaleZinBestanden = new Map();
+
+    // Batchgewijs inspreken (5 tegelijk) zodat het binnen ~4 seconden klaar is
+    const BATCH_SIZE = 5;
+    for (let start = 0; start < dialogue.length; start += BATCH_SIZE) {
+      const batch = dialogue.slice(start, start + BATCH_SIZE);
+      await Promise.all(
+        batch.map(async (regel) => {
+          const spreker = speakerMap.get(regel.speaker_id) || {};
+          const audioBytes = await spreekZinIn(regel.text, spreker.voice_name || "", les.language_code);
+          const bestandsNaam = `line_${regel.id}.mp3`;
+          const lokaalPad = path.join(werkMap, bestandsNaam);
+          fs.writeFileSync(lokaalPad, audioBytes);
+
+          const storagePad = `${les.school}/${les.slug}/${bestandsNaam}`;
+          regel.audio_url = await uploadAudioNaarSupabase(lokaalPad, storagePad, versieTag);
+          lokaleZinBestanden.set(regel.id, lokaalPad);
+        })
+      );
+    }
+
+    // Volgorde opbouwen voor het hele gesprek + korte pauzes tussen sprekers
+    const volgordeVoorFull = [];
+    for (let i = 0; i < dialogue.length; i++) {
+      const regel = dialogue[i];
+      const spreker = speakerMap.get(regel.speaker_id) || {};
+      volgordeVoorFull.push(lokaleZinBestanden.get(regel.id));
+      if (i < dialogue.length - 1) {
+        volgordeVoorFull.push(haalStilteBestand(spreker.pause_after_ms));
+      }
+    }
+
+    const lokaalFullPad = path.join(werkMap, "full.mp3");
+    await plakAudioAanElkaar(volgordeVoorFull, lokaalFullPad);
+    const fullAudioUrl = await uploadAudioNaarSupabase(
+      lokaalFullPad,
+      `${les.school}/${les.slug}/full.mp3`,
+      versieTag
+    );
+
+    // Hint-audio per vraag klaarzetten (0 extra TTS-kosten)
+    for (const q of questions) {
+      const hintIds = Array.isArray(q.hint_line_ids) ? q.hint_line_ids : [];
+      if (hintIds.length === 0) {
+        q.hint_audio_url = null;
+        continue;
+      }
+
+      if (hintIds.length === 1) {
+        const enkelRegel = dialogue.find((d) => d.id === hintIds[0]);
+        q.hint_audio_url = enkelRegel ? enkelRegel.audio_url : null;
+      } else {
+        const hintBestanden = [];
+        hintIds.forEach((lineId, idx) => {
+          const zinPad = lokaleZinBestanden.get(lineId);
+          if (!zinPad) return;
+          hintBestanden.push(zinPad);
+          if (idx < hintIds.length - 1) {
+            const regelObj = dialogue.find((d) => d.id === lineId);
+            const spreker = regelObj ? speakerMap.get(regelObj.speaker_id) : null;
+            hintBestanden.push(haalStilteBestand(spreker && spreker.pause_after_ms));
+          }
+        });
+
+        if (hintBestanden.length > 0) {
+          const hintBestandsNaam = `q${q.id}_hint.mp3`;
+          const lokaalHintPad = path.join(werkMap, hintBestandsNaam);
+          await plakAudioAanElkaar(hintBestanden, lokaalHintPad);
+          q.hint_audio_url = await uploadAudioNaarSupabase(
+            lokaalHintPad,
+            `${les.school}/${les.slug}/${hintBestandsNaam}`,
+            versieTag
+          );
+        }
+      }
+    }
+
+    const { data: updated, error: updateErr } = await supabase
+      .from("luistervaardigheid")
+      .update({
+        full_audio_url: fullAudioUrl,
+        lesson_data: lessonData,
+        audio_status: "klaar"
+      })
+      .eq("id", les.id)
+      .select("*")
+      .single();
+
+    if (updateErr) throw new Error(`Database update mislukt: ${updateErr.message}`);
+    console.log(`✅ Audio klaar voor "${les.titel}": ${fullAudioUrl}`);
+    return updated;
+  } catch (err) {
+    console.error(`❌ Fout bij aanmaken luisteraudio (${les.titel}):`, err.message);
+    await supabase
+      .from("luistervaardigheid")
+      .update({ audio_status: "fout" })
+      .eq("id", les.id);
+    throw err;
+  } finally {
+    fs.rmSync(werkMap, { recursive: true, force: true });
+  }
+}
+
+async function ensureLuisterAudio(les) {
+  if (les.audio_status === "klaar" && les.full_audio_url) {
+    return les;
+  }
+
+  if (luisterAudioLocks.has(les.id)) {
+    return luisterAudioLocks.get(les.id);
+  }
+
+  const belofte = genereerEnSlaLuisterAudioOp(les).finally(() => {
+    luisterAudioLocks.delete(les.id);
+  });
+  luisterAudioLocks.set(les.id, belofte);
+  return belofte;
 }
 
 // ============================================================================
@@ -548,7 +816,7 @@ function saveSession(state) {
   sessionMap.set(state.sessionId, state);
 }
 
-function buildHistoryForClient(state, replyText) {
+function buildCompactStateToken(state) {
   const compact = {
     sessionId: state.sessionId,
     logId: state.logId,
@@ -561,6 +829,9 @@ function buildHistoryForClient(state, replyText) {
     onderwerpenStr: state.onderwerpenStr,
     mode: state.mode,
     richting: state.richting,
+    lesId: state.lesId || null,
+    dialogue: state.dialogue || [],
+    questionStates: state.questionStates || {},
     items: state.items,
     stepPlans: state.stepPlans,
     huidigIndex: state.huidigIndex,
@@ -580,9 +851,12 @@ function buildHistoryForClient(state, replyText) {
     startTijd: state.startTijd,
     weggeklikt: state.weggeklikt
   };
+  return encryptState(compact);
+}
 
+function buildHistoryForClient(state, replyText) {
   return [
-    { role: "user", parts: [{ text: STATE_PREFIX + encryptState(compact) }] },
+    { role: "user", parts: [{ text: STATE_PREFIX + buildCompactStateToken(state) }] },
     { role: "model", parts: [{ text: replyText }] }
   ];
 }
@@ -590,6 +864,16 @@ function buildHistoryForClient(state, replyText) {
 function loadSession(data) {
   if (data.sessionId && sessionMap.has(data.sessionId)) {
     return sessionMap.get(data.sessionId);
+  }
+
+  if (typeof data.sessionToken === "string" && data.sessionToken) {
+    const parsed = decryptState(data.sessionToken);
+    if (parsed) {
+      if (parsed.sessionId && sessionMap.has(parsed.sessionId)) {
+        return sessionMap.get(parsed.sessionId);
+      }
+      return parsed;
+    }
   }
 
   const history = Array.isArray(data.history) ? data.history : [];
@@ -669,13 +953,15 @@ async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
   const vragenTekst = formatVragenFout(state.fouteItems, state.mode) || (afgerond ? "Geen" : "");
   const duurTekst = formatDuur(state.startTijd, fallbackSeconden);
   const richtingTag = state.mode === "woordjes" && state.richting ? ` (${state.richting})` : "";
-  const actieTekst = afgerond
-    ? state.mode === "grammatica"
-      ? "Grammatica afgerond"
-      : `Woordjes afgerond${richtingTag}`
-    : state.mode === "grammatica"
-    ? "Grammatica bezig"
-    : `Woordjes bezig${richtingTag}`;
+
+  let actieTekst = "";
+  if (state.mode === "luistervaardigheid") {
+    actieTekst = afgerond ? "Luistervaardigheid afgerond" : "Luistervaardigheid bezig";
+  } else if (state.mode === "grammatica") {
+    actieTekst = afgerond ? "Grammatica afgerond" : "Grammatica bezig";
+  } else {
+    actieTekst = afgerond ? `Woordjes afgerond${richtingTag}` : `Woordjes bezig${richtingTag}`;
+  }
 
   const payload = {
     actie: actieTekst,
@@ -724,9 +1010,10 @@ async function getMenuData(school, forceRefresh = false) {
     return cached.data;
   }
 
-  const [woordRows, gramRows] = await Promise.all([
+  const [woordRows, gramRows, luisterRows] = await Promise.all([
     fetchAllRows("woordjes", school, "id", true),
-    fetchAllRows("grammatica", school, "id", true)
+    fetchAllRows("grammatica", school, "id", true),
+    fetchAllRows("luistervaardigheid", school, "id", true).catch(() => [])
   ]);
 
   const vakkenMap = {};
@@ -752,7 +1039,8 @@ async function getMenuData(school, forceRefresh = false) {
       jaarObj.periodesMap[periodeKey] = {
         naam: periodeNaam,
         woordjes: null,
-        grammatica: null
+        grammatica: null,
+        luistervaardigheid: null
       };
       jaarObj.periodesOrder.push(periodeKey);
     }
@@ -799,6 +1087,33 @@ async function getMenuData(school, forceRefresh = false) {
     });
   });
 
+  luisterRows.forEach((r) => {
+    if (!isActief(r.actief)) return;
+    const vakNaam = String(r.vak || "Spaans").trim();
+    const jaar = String(r.leerjaar || "").trim();
+    const periodesLijst = splitPeriodes(r.periode);
+    const titel = String(r.titel || "").trim();
+    const vragen = r.lesson_data && Array.isArray(r.lesson_data.questions) ? r.lesson_data.questions : [];
+    if (!vakNaam || !jaar || periodesLijst.length === 0 || !titel || vragen.length === 0) return;
+
+    periodesLijst.forEach((periode) => {
+      const pObj = ensurePath(vakNaam, jaar, periode);
+      if (!pObj.luistervaardigheid) pObj.luistervaardigheid = { map: {}, order: [] };
+      const lKey = String(r.id);
+      if (!pObj.luistervaardigheid.map[lKey]) {
+        pObj.luistervaardigheid.map[lKey] = {
+          id: r.id,
+          slug: r.slug,
+          naam: titel,
+          cefr: String(r.cefr_level || "").trim(),
+          aantalVragen: vragen.length,
+          audioKlaar: r.audio_status === "klaar" && Boolean(r.full_audio_url)
+        };
+        pObj.luistervaardigheid.order.push(lKey);
+      }
+    });
+  });
+
   const vakken = vakkenOrder.map((vk) => {
     const v = vakkenMap[vk];
     const sortedJarenKeys = [...v.jarenOrder].sort((a, b) =>
@@ -822,6 +1137,9 @@ async function getMenuData(school, forceRefresh = false) {
                 : null,
               grammatica: p.grammatica
                 ? { onderwerpen: p.grammatica.order.map((ok) => p.grammatica.map[ok]) }
+                : null,
+              luistervaardigheid: p.luistervaardigheid
+                ? { lessen: p.luistervaardigheid.order.map((lk) => p.luistervaardigheid.map[lk]) }
                 : null
             };
           })
@@ -898,26 +1216,6 @@ function cleanFallbackStepText(vraagTekst, laatsteAntwoord) {
   return tekst;
 }
 
-// ============================================================================
-// LET OP VOOR DE TOEKOMST: ANTWOORDEN DIE "NIET" OF "GEEN" ZIJN!
-// ============================================================================
-// Sommige stappen (zoals bij Latijn "lijdend voorwerp herkennen") hebben als
-// goed antwoord dat iets er NIET is ("geen", "niet", "is er niet", enz.).
-//
-// Belangrijke afspraken hiervoor:
-// 1. isGeenOfNietAntwoord() herkent zowel exact "geen"/"niet" als zinnen zoals
-//    "is er niet" of "er is geen lijdend voorwerp" (nadat AI/cache ze heeft
-//    goedgekeurd of uitgelegd).
-// 2. De volgende stap wordt ALLEEN overgeslagen als die volgende stap zelf in
-//    zijn vraagtekst naar [stap X] van de huidige stap verwijst (zoals Stap 6:
-//    "Wat is de vertaling van het lijdend voorwerp ([stap 5])?").
-//    -> WAAROM? Zodat in ANDERE vakken/onderwerpen (bijv. Spaans Bijvoeglijke
-//       naamwoorden Stap 4 "niet" -> Stap 5) NOOIT per ongeluk een stap wordt
-//       overgeslagen die niet over het vorige stap-antwoord gaat!
-// 3. De overgeslagen stap krijgt "-" in state.stapWaarden[stapNummer], en
-//    vulPlaceholdersIn() ruimt "geen (-)" / "niet (-)" automatisch op naar
-//    alleen "geen" / "niet" (voor nette teksten zoals in feedback_7).
-// ============================================================================
 function isGeenOfNietAntwoord(tekst) {
   const t = normalizeText(tekst);
   if (!t) return false;
@@ -957,9 +1255,7 @@ function vulPlaceholdersIn(tekst, state) {
     return full;
   });
 
-  // Ruim overbodige notaties door overgeslagen stappen ("geen (-)" / "niet (-)") op
   resultaat = resultaat.replace(/\b(geen|niet)\s*\(\s*-\s*\)/gi, "$1");
-
   return { tekst: resultaat.trim(), heeftOnopgelost };
 }
 
@@ -1058,8 +1354,6 @@ function slaStapAntwoordOp(state, huidigeStapObj, rawAntwoord, volgendeStapObj) 
   const stapNr = state.huidigeStap;
   const stapLabelVoorAi = huidigeStapObj.label || `Stap ${stapNr}`;
 
-  // LET OP: als het antwoord "geen" / "niet" / "is er niet" betekent én de volgende
-  // stap naar [stap X] van deze stap verwijst, slaan we het op als "geen" of "niet".
   const moetVolgendeOverslaan =
     Boolean(volgendeStapObj) &&
     isGeenOfNietAntwoord(rawAntwoord) &&
@@ -1088,7 +1382,6 @@ async function bouwVervolgNaStap(
   let doelStapObj = stapIndex + 1 < plan.stappen.length ? plan.stappen[stapIndex + 1] : null;
   let nieuweStapNr = state.huidigeStap + 1;
 
-  // LET OP: stap overslaan als antwoord "geen" / "niet" was en die stap naar [stap X] verwees
   if (moetVolgendeOverslaan && doelStapObj) {
     const overgeslagenLabel = doelStapObj.label || `Stap ${nieuweStapNr}`;
     state.stapWaarden[String(nieuweStapNr)] = "-";
@@ -1343,6 +1636,7 @@ Antwoord: "${leerlingAntwoord}"`;
 
   return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-2`, systemPrompt, userMsg, "LOW");
 }
+
 // ============================================================================
 // API ROUTES
 // ============================================================================
@@ -1523,6 +1817,7 @@ app.post("/api/dashboard", async (req, res) => {
 
       const tsMs = new Date(r.created_at).getTime();
       const isWoordjes = actieLow.includes("woordjes");
+      const isLuister = actieLow.includes("luister");
       let richting = "";
       if (isWoordjes) {
         if (actieLow.includes("doel-nl")) richting = "DOEL-NL";
@@ -1536,7 +1831,7 @@ app.post("/api/dashboard", async (req, res) => {
         timestampMs: tsMs,
         code: r.code,
         naam: r.naam,
-        onderdeel: isWoordjes ? "Woordjes" : "Grammatica",
+        onderdeel: isWoordjes ? "Woordjes" : isLuister ? "Luistervaardigheid" : "Grammatica",
         richting,
         vak: r.vak || "-",
         jaar: r.leerjaar || "-",
@@ -1853,6 +2148,302 @@ app.post("/api/start-grammatica", async (req, res) => {
 });
 
 // ============================================================================
+// START & ANTWOORD LUISTERVAARDIGHEID (0 AI-TOKENS!)
+// ============================================================================
+app.post("/api/start-luistervaardigheid", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const check = await controleerEnTelAiLimiet(school, data.code, false);
+    if (!check.toegestaan) return res.status(403).json({ ok: false, error: check.error });
+
+    const lesId = Number(data.lesId);
+    if (!lesId) {
+      return res.json({ ok: false, error: "Geen geldige luisterles gekozen." });
+    }
+
+    const { data: rawLes, error } = await supabase
+      .from("luistervaardigheid")
+      .select("*")
+      .eq("school", school)
+      .eq("id", lesId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!rawLes || !isActief(rawLes.actief)) {
+      return res.json({ ok: false, error: "Deze luisterles is niet gevonden of niet actief." });
+    }
+
+    // Zorgt dat de audio bestaat (eerste keer automatisch aanmaken en opslaan!)
+    const les = await ensureLuisterAudio(rawLes);
+    const lessonData = les.lesson_data || {};
+    const speakers = Array.isArray(lessonData.speakers) ? lessonData.speakers : [];
+    const speakerNameById = new Map(speakers.map((s) => [s.id, s.name || s.id]));
+
+    const dialogue = (Array.isArray(lessonData.dialogue) ? lessonData.dialogue : []).map((d) => ({
+      id: d.id,
+      speaker_id: d.speaker_id,
+      speakerName: speakerNameById.get(d.speaker_id) || d.speaker_id,
+      text: d.text
+    }));
+
+    const questions = Array.isArray(lessonData.questions) ? lessonData.questions : [];
+    if (questions.length === 0) {
+      return res.json({ ok: false, error: "Er staan nog geen vragen in deze luisterles." });
+    }
+
+    const questionStates = {};
+    questions.forEach((q) => {
+      questionStates[String(q.id)] = {
+        pogingen: 0,
+        afgerond: false,
+        eersteKeerGoed: false
+      };
+    });
+
+    const logId = await schrijfNaarLogboek({
+      school,
+      code: data.code,
+      naam: data.naam,
+      actie: "Luistervaardigheid bezig",
+      vak: les.vak || data.vak,
+      jaar: les.leerjaar || data.jaar,
+      periode: data.periode || les.periode || "-",
+      onderwerpen: les.titel,
+      score: `0/${questions.length}`,
+      tijdsduur: "0 sec",
+      weggeklikt: 0
+    });
+
+    const state = {
+      sessionId: crypto.randomUUID(),
+      logId,
+      school,
+      code: String(data.code || "").trim(),
+      naam: data.naam || "Leerling",
+      vak: les.vak || data.vak,
+      jaar: les.leerjaar || data.jaar,
+      periode: data.periode || les.periode || "-",
+      onderwerpenStr: les.titel,
+      mode: "luistervaardigheid",
+      richting: "",
+      lesId: les.id,
+      dialogue,
+      questionStates,
+      items: questions,
+      stepPlans: [],
+      huidigIndex: 0,
+      herhaalIndex: 0,
+      poging: 1,
+      meerkeuzeJuisteLetter: "",
+      huidigeStap: 0,
+      huidigeStapTekst: "",
+      stapPoging: 1,
+      stapAntwoorden: [],
+      stapWaarden: {},
+      eersteKeerGoed: 0,
+      fouteItems: [],
+      stappenFout: {},
+      inHerhaalronde: false,
+      afgerond: false,
+      startTijd: Date.now(),
+      weggeklikt: 0
+    };
+
+    saveSession(state);
+    markStudentActive(school, data.code, buildLiveBezigTekst(state));
+
+    // Stuur alleen de vragen en antwoordopties (NOOIT goede antwoorden, uitleg of hele tekst!)
+    const veiligeVragen = questions.map((q) => ({
+      id: q.id,
+      question: q.question,
+      options: q.options
+    }));
+
+    return res.json({
+      ok: true,
+      sessionId: state.sessionId,
+      sessionToken: buildCompactStateToken(state),
+      titel: les.titel,
+      cefr: les.cefr_level || "",
+      fullAudioUrl: les.full_audio_url,
+      questions: veiligeVragen
+    });
+  } catch (err) {
+    console.error("Start luistervaardigheid fout:", err);
+    return res.status(500).json({
+      ok: false,
+      error: "Kon de luisterles of audio niet voorbereiden: " + err.message
+    });
+  }
+});
+
+app.post("/api/luister-antwoord", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "luistervaardigheid") {
+      return res.json({
+        ok: false,
+        error: "Je oefensessie is verlopen. Klik op 'Iets anders kiezen' om opnieuw te starten."
+      });
+    }
+
+    const authCheck = await controleerEnTelAiLimiet(school, data.code || state.code, false);
+    if (!authCheck.toegestaan) return res.status(403).json({ ok: false, error: authCheck.error });
+
+    if (typeof data.weggeklikt === "number") {
+      state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
+    }
+
+    const qId = String(data.questionId);
+    const q = (state.items || []).find((item) => String(item.id) === qId);
+    const qState = state.questionStates && state.questionStates[qId];
+
+    if (!q || !qState) {
+      return res.json({ ok: false, error: "Vraag niet gevonden in deze sessie." });
+    }
+
+    if (qState.afgerond) {
+      saveSession(state);
+      return res.json({
+        ok: true,
+        alreadyDone: true,
+        afgerond: state.afgerond,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    const chosenIdx = Number(data.selectedOptionIndex);
+    const gekozenTekst = Array.isArray(q.options) && q.options[chosenIdx] ? q.options[chosenIdx] : `Optie ${chosenIdx + 1}`;
+    qState.pogingen += 1;
+
+    const isGoed = chosenIdx === Number(q.correct_option_index);
+
+    if (isGoed) {
+      qState.afgerond = true;
+      if (qState.pogingen === 1) {
+        qState.eersteKeerGoed = true;
+        state.eersteKeerGoed += 1;
+      } else if (qState.pogingen === 2) {
+        state.stappenFout["Na audiohint goed"] = (state.stappenFout["Na audiohint goed"] || 0) + 1;
+      } else {
+        state.stappenFout["Na tekststeun goed"] = (state.stappenFout["Na tekststeun goed"] || 0) + 1;
+      }
+
+      const alleKlaar = Object.values(state.questionStates).every((qs) => qs.afgerond);
+      if (alleKlaar) {
+        state.afgerond = true;
+        await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+        await updateLogboekSessie(state, data.duurSeconden, true);
+      } else {
+        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+        await updateLogboekSessie(state, data.duurSeconden, false);
+      }
+
+      saveSession(state);
+      return res.json({
+        ok: true,
+        goed: true,
+        poging: qState.pogingen,
+        correctOptionIndex: q.correct_option_index,
+        explanation: q.explanation || "",
+        afgerond: state.afgerond,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    // Fout antwoord
+    if (qState.pogingen === 1) {
+      const bestaatAl = state.fouteItems.some((f) => String(f.id) === qId);
+      if (!bestaatAl) {
+        state.fouteItems.push({
+          id: q.id,
+          vraag: `Vraag ${q.id}: ${q.question}`,
+          eersteFout: gekozenTekst
+        });
+      }
+      state.stappenFout["Fout 1: Audiohint"] = (state.stappenFout["Fout 1: Audiohint"] || 0) + 1;
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, data.duurSeconden, false);
+      saveSession(state);
+
+      return res.json({
+        ok: true,
+        goed: false,
+        stap: 1,
+        hintAudioUrl: q.hint_audio_url || null,
+        afgerond: false,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    if (qState.pogingen === 2) {
+      state.stappenFout["Fout 2: Tekststeun"] = (state.stappenFout["Fout 2: Tekststeun"] || 0) + 1;
+      const hintLineIds = Array.isArray(q.hint_line_ids) ? q.hint_line_ids : [];
+      const hintLines = hintLineIds
+        .map((lid) => (state.dialogue || []).find((d) => d.id === lid))
+        .filter(Boolean)
+        .map((d) => ({
+          id: d.id,
+          speakerName: d.speakerName || d.speaker_id,
+          text: d.text
+        }));
+
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, data.duurSeconden, false);
+      saveSession(state);
+
+      return res.json({
+        ok: true,
+        goed: false,
+        stap: 2,
+        hintLines,
+        highlightSnippets: Array.isArray(q.highlight_snippets) ? q.highlight_snippets : [],
+        afgerond: false,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    // Fout 3 -> juiste antwoord + uitleg tonen
+    qState.afgerond = true;
+    state.stappenFout["Fout 3: Uitleg (3x fout)"] = (state.stappenFout["Fout 3: Uitleg (3x fout)"] || 0) + 1;
+
+    const alleKlaar = Object.values(state.questionStates).every((qs) => qs.afgerond);
+    if (alleKlaar) {
+      state.afgerond = true;
+      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+      await updateLogboekSessie(state, data.duurSeconden, true);
+    } else {
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+      await updateLogboekSessie(state, data.duurSeconden, false);
+    }
+
+    saveSession(state);
+    return res.json({
+      ok: true,
+      goed: false,
+      stap: 3,
+      correctOptionIndex: q.correct_option_index,
+      explanation: q.explanation || "",
+      afgerond: state.afgerond,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Luister antwoord fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ============================================================================
 // CHAT ROUTE (SERVER ALS REGISSEUR, AI ALLEEN ALS HULPLIJN)
 // ============================================================================
 app.post("/api/chat", async (req, res) => {
@@ -2149,9 +2740,6 @@ app.post("/api/chat", async (req, res) => {
       userMsg
     );
 
-    // ------------------------------------------------------------------------
-    // STAP 0: HOOFDVRAAG
-    // ------------------------------------------------------------------------
     if (state.huidigeStap === 0) {
       const check = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
         isGrammatica: true,
@@ -2251,9 +2839,6 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // ------------------------------------------------------------------------
-    // TUSSENSTAPPEN (STAP 1 T/M LAATSTE STAP)
-    // ------------------------------------------------------------------------
     const stapIndex = Math.min(state.huidigeStap - 1, plan.stappen.length - 1);
     const huidigeStapObj = plan.stappen[stapIndex] || plan.stappen[plan.stappen.length - 1];
     const huidigeStapTekst = state.huidigeStapTekst || huidigeStapObj.vraag;
@@ -2261,7 +2846,6 @@ app.post("/api/chat", async (req, res) => {
     const isLaatsteStap = !volgendeStapObj;
     const dashLabel = huidigeStapObj.label || huidigeStapObj.vraag;
 
-    // 1. Check eerst of het antwoord al het goede eindantwoord is (lokaal + GRAM-cache, 0 tokens!)
     const stapEindCheck = checkAntwoordSlim(userMsg, huidigItem.antwoord, {
       isGrammatica: true,
       vraagTekst: huidigItem.vraag
@@ -2295,7 +2879,6 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // Vaste feedback voorbereiden (als feedback_X in Supabase is ingevuld)
     const feedbackTekstRaw = String(huidigeStapObj.feedback || "").trim();
     const heeftVasteFeedback = Boolean(feedbackTekstRaw);
     const feedbackOpgelost = vulPlaceholdersIn(feedbackTekstRaw, state);
@@ -2304,9 +2887,6 @@ app.post("/api/chat", async (req, res) => {
         ? feedbackOpgelost.tekst
         : "Kijk nog even goed naar de vraag (of typ ? als je het echt niet weet).";
 
-    // 2. Poging 1 + FOUT_DIRECT (? / "weet ik niet")
-    //    - Met vaste feedback: direct hint tonen (0 tokens!)
-    //    - Zonder vaste feedback (lege feedback_X): overslaan en direct door naar uitleg-call (stap 5)
     if (state.stapPoging === 1 && stapEindCheck.status === "FOUT_DIRECT" && heeftVasteFeedback) {
       const tokenDebug = logLokaalGeenTokens("Grammatica-stap-direct-fout", stapEindCheck.status);
       if (!state.inHerhaalronde) {
@@ -2327,7 +2907,6 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // Cache-sleutel (laatste stap deelt GRAM-cache met Stap 0; tussenstappen eigen STAP_X-cache)
     const stapCacheRichting = isLaatsteStap ? "GRAM" : `STAP_${state.huidigeStap}`;
     const stapCacheVraag = isLaatsteStap ? huidigItem.vraag : `${huidigItem.vraag} :: ${huidigeStapTekst}`;
     const stapCacheKey = isLaatsteStap
@@ -2345,7 +2924,6 @@ app.post("/api/chat", async (req, res) => {
     const cachedStap =
       stapEindCheck.status !== "FOUT_DIRECT" ? await getCachedJudgment(school, stapCacheKey) : null;
 
-    // 3. Cache geraakt: goed (op poging 1 én 2 gratis!) of fout op poging 1 (alleen hint tonen als er vaste feedback is!)
     if (cachedStap !== null) {
       if (cachedStap.goed) {
         const tokenDebug = logLokaalGeenTokens(
@@ -2397,9 +2975,6 @@ app.post("/api/chat", async (req, res) => {
       }
     }
 
-    // 4. POGING 1 (alleen als feedback_X is ingevuld!) -> AI geeft alleen {"goed":bool, "offTopic":bool}
-    //    LET OP: als feedback_X leeg is (!heeftVasteFeedback), slaan we deze stap over en gaan we
-    //    direct naar punt 5 zodat we maar 1 AI-call doen i.p.v. 2!
     if (state.stapPoging === 1 && heeftVasteFeedback) {
       const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
       if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
@@ -2466,7 +3041,6 @@ app.post("/api/chat", async (req, res) => {
         });
       }
 
-      // Fout op poging 1 -> vaste feedback_X sturen + naar poging 2
       if (!state.inHerhaalronde) {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
       }
@@ -2485,7 +3059,6 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // 5. POGING 2 (of direct bij lege feedback_X!) -> AI geeft {"goed":bool, "offTopic":bool, "stapAntwoord":str, "uitleg":str}
     const aiLimiet = await controleerEnTelAiLimiet(school, state.code, true);
     if (!aiLimiet.toegestaan) return res.status(403).json({ ok: false, error: aiLimiet.error });
 
@@ -2551,13 +3124,11 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // Fout zonder feedback_X (stapPoging === 1) óf fout op poging 2 -> fout loggen als hij nog niet gelogd was
     if (!state.inHerhaalronde && state.stapPoging === 1) {
       state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
       await updateLogboekSessie(state, data.duurSeconden, false);
     }
 
-    // stapAntwoord opslaan voor latere [stap X]-tags + kijken of volgende stap ("geen"/"niet") overgeslagen moet worden
     const stapAntwoord = String(aiRes.data.stapAntwoord || "").trim();
     let moetOverslaan = false;
     if (stapAntwoord) {
