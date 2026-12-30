@@ -1,3 +1,4 @@
+
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
@@ -146,12 +147,8 @@ function normalizeSchool(raw) {
 
 function parseLessonData(raw) {
   let val = raw;
-  for (let i = 0; i < 3 && typeof val === "string"; i++) {
-    try {
-      val = JSON.parse(val);
-    } catch (e) {
-      break;
-    }
+  for (let i = 0; i < 2 && typeof val === "string"; i++) {
+    try { val = JSON.parse(val); } catch (e) { break; }
   }
   return val && typeof val === "object" ? val : {};
 }
@@ -424,7 +421,6 @@ async function genereerEnSlaLuisterAudioOp(les) {
 
     const lokaleZinBestanden = new Map();
 
-    // Batchgewijs inspreken (5 tegelijk) zodat het binnen ~4 seconden klaar is
     const BATCH_SIZE = 5;
     for (let start = 0; start < dialogue.length; start += BATCH_SIZE) {
       const batch = dialogue.slice(start, start + BATCH_SIZE);
@@ -443,7 +439,6 @@ async function genereerEnSlaLuisterAudioOp(les) {
       );
     }
 
-    // Volgorde opbouwen voor het hele gesprek + korte pauzes tussen sprekers
     const volgordeVoorFull = [];
     for (let i = 0; i < dialogue.length; i++) {
       const regel = dialogue[i];
@@ -462,7 +457,6 @@ async function genereerEnSlaLuisterAudioOp(les) {
       versieTag
     );
 
-    // Hint-audio per vraag klaarzetten (0 extra TTS-kosten)
     for (const q of questions) {
       const hintIds = Array.isArray(q.hint_line_ids) ? q.hint_line_ids : [];
       if (hintIds.length === 0) {
@@ -1022,15 +1016,13 @@ async function getMenuData(school, forceRefresh = false) {
   }
 
   const [woordRows, gramRows, luisterRows] = await Promise.all([
-    fetchAllRows("woordjes", school, "id", true),
-    fetchAllRows("grammatica", school, "id", true),
-    fetchAllRows("luistervaardigheid", school, "id", true).catch((err) => {
-      console.error("Fout bij ophalen luistervaardigheid:", err.message);
+    fetchAllRows("woordjes", school, "id", true).catch(() => []),
+    fetchAllRows("grammatica", school, "id", true).catch(() => []),
+    fetchAllRows("luistervaardigheid", school, "id", true).catch((e) => {
+      console.error("Fout bij ophalen luistervaardigheid:", e.message);
       return [];
     })
   ]);
-
-  console.log(`[MENU] school=${school} | woordjes=${woordRows.length} | grammatica=${gramRows.length} | luistervaardigheid=${luisterRows.length}`);
 
   const vakkenMap = {};
   const vakkenOrder = [];
@@ -1109,8 +1101,9 @@ async function getMenuData(school, forceRefresh = false) {
     const jaar = String(r.leerjaar || "").trim();
     const periodesLijst = splitPeriodes(r.periode);
     const titel = String(r.titel || "").trim();
-    const lessonData = parseLessonData(r.lesson_data);
-    const vragen = Array.isArray(lessonData.questions) ? lessonData.questions : [];
+
+    const lData = parseLessonData(r.lesson_data);
+    const vragen = Array.isArray(lData.questions) ? lData.questions : [];
     if (!vakNaam || !jaar || periodesLijst.length === 0 || !titel || vragen.length === 0) return;
 
     periodesLijst.forEach((periode) => {
@@ -2191,7 +2184,6 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
       return res.json({ ok: false, error: "Deze luisterles is niet gevonden of niet actief." });
     }
 
-    // Zorgt dat de audio bestaat (eerste keer automatisch aanmaken en opslaan!)
     const les = await ensureLuisterAudio(rawLes);
     const lessonData = parseLessonData(les.lesson_data);
     const speakers = Array.isArray(lessonData.speakers) ? lessonData.speakers : [];
@@ -2270,7 +2262,6 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
     saveSession(state);
     markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
-    // Stuur alleen de vragen en antwoordopties (NOOIT goede antwoorden, uitleg of hele tekst!)
     const veiligeVragen = questions.map((q) => ({
       id: q.id,
       question: q.question,
@@ -2376,7 +2367,6 @@ app.post("/api/luister-antwoord", async (req, res) => {
       });
     }
 
-    // Fout antwoord
     if (qState.pogingen === 1) {
       const bestaatAl = state.fouteItems.some((f) => String(f.id) === qId);
       if (!bestaatAl) {
@@ -2428,7 +2418,6 @@ app.post("/api/luister-antwoord", async (req, res) => {
       });
     }
 
-    // Fout 3 -> juiste antwoord + uitleg tonen
     qState.afgerond = true;
     state.stappenFout["Fout 3: Uitleg (3x fout)"] = (state.stappenFout["Fout 3: Uitleg (3x fout)"] || 0) + 1;
 
@@ -2501,9 +2490,6 @@ app.post("/api/chat", async (req, res) => {
     const userMsg = String(data.userMessage || "").trim();
     const huidigItem = getHuidigItem(state);
 
-    // ------------------------------------------------------------------------
-    // MODUS 1: WOORDJES
-    // ------------------------------------------------------------------------
     if (state.mode === "woordjes") {
       const verwachtAntwoord =
         huidigItem.vraagRichting === "NL-DOEL" ? huidigItem.doeltaal : huidigItem.nederlands;
@@ -3072,7 +3058,7 @@ app.post("/api/chat", async (req, res) => {
         reply,
         history: buildHistoryForClient(state, reply),
         rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
       });
     }
 
@@ -3115,7 +3101,7 @@ app.post("/api/chat", async (req, res) => {
         reply,
         history: buildHistoryForClient(state, reply),
         rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
       });
     }
 
@@ -3137,7 +3123,7 @@ app.post("/api/chat", async (req, res) => {
         reply: vervolg.reply,
         history: buildHistoryForClient(state, vervolg.reply),
         rondeAfgerond: vervolg.rondeAfgerond,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
       });
     }
 
@@ -3179,7 +3165,7 @@ app.post("/api/chat", async (req, res) => {
       reply: vervolg.reply,
       history: buildHistoryForClient(state, vervolg.reply),
       rondeAfgerond: vervolg.rondeAfgerond,
-      ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
+      ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
     });
   } catch (err) {
     console.error("Chat fout:", err);
