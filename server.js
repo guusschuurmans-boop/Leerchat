@@ -1,3 +1,4 @@
+
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
@@ -32,6 +33,7 @@ const STANDAARD_PAUZE_MS = 450;
 
 const ONLINE_MINUTEN = 3;
 const LIVE_SESSIE_MAX_UUR = 3;
+const LOGBOEK_DAGEN = 90;
 const MAX_AI_AANROEPEN_PER_UUR = 500;
 const MENU_CACHE_MS = 120 * 1000;
 const SESSION_TTL_MS = 3 * 3600 * 1000;
@@ -176,7 +178,7 @@ function formatAmsterdam(dateInput, withSeconds = true) {
     hour: "2-digit",
     minute: "2-digit",
     second: withSeconds ? "2-digit" : undefined,
-    hour12: false
+    hourCycle: "h23"
   }).formatToParts(d);
   const get = (t) => (parts.find((p) => p.type === t) || {}).value || "00";
   const datePart = `${get("day")}-${get("month")}-${get("year")}`;
@@ -206,17 +208,12 @@ function buildLiveBezigTekst(state) {
   return `${label}: ${state.onderwerpenStr} (${nr}/${state.items.length} · goed: ${state.eersteKeerGoed})`;
 }
 
-async function fetchAllRows(table, school, orderCol = "id", ascending = true) {
+async function fetchAllMatching(buildQuery) {
   const pageSize = 1000;
   let from = 0;
   let all = [];
   while (true) {
-    const { data, error } = await supabase
-      .from(table)
-      .select("*")
-      .eq("school", school)
-      .order(orderCol, { ascending })
-      .range(from, from + pageSize - 1);
+    const { data, error } = await buildQuery().range(from, from + pageSize - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
     all = all.concat(data);
@@ -224,6 +221,16 @@ async function fetchAllRows(table, school, orderCol = "id", ascending = true) {
     from += pageSize;
   }
   return all;
+}
+
+async function fetchAllRows(table, school, orderCol = "id", ascending = true) {
+  return fetchAllMatching(() =>
+    supabase
+      .from(table)
+      .select("*")
+      .eq("school", school)
+      .order(orderCol, { ascending })
+  );
 }
 
 async function markStudentActive(school, code, bezigMet) {
@@ -1424,6 +1431,7 @@ async function bouwVervolgNaStap(
     state.huidigeStapTekst = !nextOpgelost.heeftOnopgelost
       ? nextOpgelost.tekst
       : cleanFallbackStepText(doelStapObj.vraag, state.stapWaarden[String(nieuweStapNr - 1)] || "");
+    await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
     saveSession(state);
 
     const reply = `${reactieVooraf}\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${state.huidigeStapTekst}`;
@@ -1782,16 +1790,25 @@ app.post("/api/dashboard", async (req, res) => {
     const allowedVakken = docentVakRaw
       .split(/[,;]/)
       .map((v) => v.trim().toLowerCase())
-      .filter((v) => v && v !== "alle");
+      .filter((v) => v && v !== "alle" && v !== "alle vakken");
 
     const isVakAllowed = (vakNaam) => {
       if (allowedVakken.length === 0) return true;
       return allowedVakken.includes(String(vakNaam || "").trim().toLowerCase());
     };
 
+    const logVanafIso = new Date(Date.now() - LOGBOEK_DAGEN * 24 * 3600 * 1000).toISOString();
+
     const [allUsers, logRows, fullMenu] = await Promise.all([
       fetchAllRows("leerlingen", school, "naam", true),
-      fetchAllRows("logboek", school, "created_at", true),
+      fetchAllMatching(() =>
+        supabase
+          .from("logboek")
+          .select("*")
+          .eq("school", school)
+          .gte("created_at", logVanafIso)
+          .order("created_at", { ascending: true })
+      ),
       getMenuData(school)
     ]);
 
@@ -1901,14 +1918,15 @@ app.post("/api/start-woordjes", async (req, res) => {
 
     const onderwerpenStr = (data.hoofdstukken || []).join(", ");
 
-    const { data: rows, error } = await supabase
-      .from("woordjes")
-      .select("*")
-      .eq("school", school)
-      .ilike("vak", String(data.vak || "").trim())
-      .ilike("leerjaar", String(data.jaar || "").trim());
-
-    if (error) throw error;
+    const rows = await fetchAllMatching(() =>
+      supabase
+        .from("woordjes")
+        .select("*")
+        .eq("school", school)
+        .ilike("vak", String(data.vak || "").trim())
+        .ilike("leerjaar", String(data.jaar || "").trim())
+        .order("id", { ascending: true })
+    );
 
     const targetPeriode = String(data.periode || "").trim().toLowerCase();
     const targetHst = (data.hoofdstukken || []).map((h) => String(h).trim().toLowerCase());
@@ -2010,7 +2028,7 @@ app.post("/api/start-woordjes", async (req, res) => {
       weggeklikt: 0
     };
     saveSession(state);
-    markStudentActive(school, data.code, buildLiveBezigTekst(state));
+    await markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
     const tokenDebug = logLokaalGeenTokens("Start-woordjes", "INIT");
     const reply = `Hoi ${state.naam}! We gaan ${geselecteerd.length} woordjes oefenen.\n\n${formatWoordVraag(state)}`;
@@ -2041,27 +2059,30 @@ app.post("/api/start-grammatica", async (req, res) => {
 
     const onderwerpenStr = (data.onderwerpen || []).join(", ");
 
-    const [vragenRes, stappenRes] = await Promise.all([
-      supabase
-        .from("grammatica")
-        .select("*")
-        .eq("school", school)
-        .ilike("vak", String(data.vak || "").trim())
-        .ilike("leerjaar", String(data.jaar || "").trim()),
-      supabase
-        .from("grammatica_stappen")
-        .select("*")
-        .eq("school", school)
-        .ilike("vak", String(data.vak || "").trim())
+    const [vragenData, stappenData] = await Promise.all([
+      fetchAllMatching(() =>
+        supabase
+          .from("grammatica")
+          .select("*")
+          .eq("school", school)
+          .ilike("vak", String(data.vak || "").trim())
+          .ilike("leerjaar", String(data.jaar || "").trim())
+          .order("id", { ascending: true })
+      ),
+      fetchAllMatching(() =>
+        supabase
+          .from("grammatica_stappen")
+          .select("*")
+          .eq("school", school)
+          .ilike("vak", String(data.vak || "").trim())
+          .order("id", { ascending: true })
+      )
     ]);
-
-    if (vragenRes.error) throw vragenRes.error;
-    if (stappenRes.error) throw stappenRes.error;
 
     const targetPeriode = String(data.periode || "").trim().toLowerCase();
     const targetOnd = (data.onderwerpen || []).map((o) => String(o).trim().toLowerCase());
 
-    const alleVragen = (vragenRes.data || [])
+    const alleVragen = (vragenData || [])
       .filter((r) => {
         if (!isActief(r.actief)) return false;
         const pList = splitPeriodes(r.periode).map((p) => p.toLowerCase());
@@ -2084,7 +2105,7 @@ app.post("/api/start-grammatica", async (req, res) => {
       _uid: idx
     }));
 
-    const stepPlans = (stappenRes.data || [])
+    const stepPlans = (stappenData || [])
       .filter((r) => targetOnd.includes(String(r.onderwerp || "").trim().toLowerCase()))
       .map((r) => {
         const stappen = [];
@@ -2153,7 +2174,7 @@ app.post("/api/start-grammatica", async (req, res) => {
       weggeklikt: 0
     };
     saveSession(state);
-    markStudentActive(school, data.code, buildLiveBezigTekst(state));
+    await markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
     const tokenDebug = logLokaalGeenTokens("Start-grammatica", "INIT");
     const reply = `Hoi ${state.naam}! We gaan ${geselecteerd.length} vragen oefenen.\n\n${formatGrammaticaVraag(state)}`;
@@ -2261,7 +2282,7 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
     };
 
     saveSession(state);
-    markStudentActive(school, data.code, buildLiveBezigTekst(state));
+    await markStudentActive(school, data.code, buildLiveBezigTekst(state));
 
     const veiligeVragen = questions.map((q) => ({
       id: q.id,
@@ -2294,7 +2315,7 @@ app.post("/api/luister-ronde1", async (req, res) => {
     const school = normalizeSchool(data.school);
     const state = loadSession(data);
 
-    if (!state || state.mode !== "luistervaardigheid") {
+    if (!state || state.mode !== "luistervaardigheid" || state.school !== school) {
       return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
     }
 
@@ -2309,15 +2330,20 @@ app.post("/api/luister-ronde1", async (req, res) => {
 
     const resultaten = {};
     for (const q of state.items) {
-      const gekozenIdx = Number(answers[q.id]);
-      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
       resultaten[q.id] = { goed: isGoed };
 
       if (isGoed) {
         state.eersteKeerGoed += 1;
       } else {
         state.ronde1Fouten.push(q.id);
-        const gekozenTekst = Array.isArray(q.options) && q.options[gekozenIdx] ? q.options[gekozenIdx] : `Optie ${gekozenIdx + 1}`;
+        const gekozenTekst =
+          gekozenIdx >= 0 && Array.isArray(q.options) && q.options[gekozenIdx]
+            ? q.options[gekozenIdx]
+            : "Geen antwoord";
         state.fouteItems.push({
           id: q.id,
           vraag: `Vraag ${q.id}: ${q.question}`,
@@ -2380,7 +2406,7 @@ app.post("/api/luister-ronde2", async (req, res) => {
     const school = normalizeSchool(data.school);
     const state = loadSession(data);
 
-    if (!state || state.mode !== "luistervaardigheid") {
+    if (!state || state.mode !== "luistervaardigheid" || state.school !== school) {
       return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
     }
 
@@ -2393,8 +2419,10 @@ app.post("/api/luister-ronde2", async (req, res) => {
       const q = state.items.find((item) => item.id === qId);
       if (!q) continue;
 
-      const gekozenIdx = Number(answers[q.id]);
-      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
       resultaten[q.id] = { goed: isGoed };
 
       if (isGoed) {
@@ -2469,7 +2497,7 @@ app.post("/api/luister-ronde3", async (req, res) => {
     const school = normalizeSchool(data.school);
     const state = loadSession(data);
 
-    if (!state || state.mode !== "luistervaardigheid") {
+    if (!state || state.mode !== "luistervaardigheid" || state.school !== school) {
       return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
     }
 
@@ -2482,8 +2510,10 @@ app.post("/api/luister-ronde3", async (req, res) => {
       const q = state.items.find((item) => item.id === qId);
       if (!q) continue;
 
-      const gekozenIdx = Number(answers[q.id]);
-      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
       resultaten[q.id] = {
         goed: isGoed,
         correctOptionIndex: q.correct_option_index,
@@ -2550,8 +2580,6 @@ app.post("/api/chat", async (req, res) => {
 
     const authCheck = await controleerEnTelAiLimiet(school, data.code || state.code, false);
     if (!authCheck.toegestaan) return res.status(403).json({ ok: false, error: authCheck.error });
-
-    markStudentActive(school, state.code, buildLiveBezigTekst(state));
 
     const userMsg = String(data.userMessage || "").trim();
     const huidigItem = getHuidigItem(state);
@@ -2643,6 +2671,7 @@ app.post("/api/chat", async (req, res) => {
           state.poging = 2;
           const mc = maakMeerkeuzeVanItem(verwachtAntwoord, huidigItem.afleiders);
           state.meerkeuzeJuisteLetter = mc.juisteLetter;
+          await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
           await updateLogboekSessie(state, data.duurSeconden, false);
           saveSession(state);
 
@@ -2759,6 +2788,7 @@ app.post("/api/chat", async (req, res) => {
           state.meerkeuzeJuisteLetter = aiBackupLetter.trim().toUpperCase().replace(/[^ABCD]/g, "");
         }
 
+        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
         await updateLogboekSessie(state, data.duurSeconden, false);
         saveSession(state);
 
@@ -2854,6 +2884,7 @@ app.post("/api/chat", async (req, res) => {
       }
 
       if (isStap0OffTopic) {
+        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
         saveSession(state);
         const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n${formatGrammaticaVraag(state)}`;
         return res.json({
@@ -2892,6 +2923,7 @@ app.post("/api/chat", async (req, res) => {
       state.stapWaarden = {};
       const stap1 = plan.stappen[0];
       state.huidigeStapTekst = cleanFallbackStepText(stap1.vraag, "");
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
@@ -2960,6 +2992,7 @@ app.post("/api/chat", async (req, res) => {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
       }
       state.stapPoging = 2;
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
@@ -3027,6 +3060,7 @@ app.post("/api/chat", async (req, res) => {
           state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
         }
         state.stapPoging = 2;
+        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
         await updateLogboekSessie(state, data.duurSeconden, false);
         saveSession(state);
 
@@ -3074,6 +3108,7 @@ app.post("/api/chat", async (req, res) => {
       }
 
       if (isOffTopic) {
+        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
         saveSession(state);
         const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
         return res.json({
@@ -3112,6 +3147,7 @@ app.post("/api/chat", async (req, res) => {
         state.stappenFout[dashLabel] = (state.stappenFout[dashLabel] || 0) + 1;
       }
       state.stapPoging = 2;
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
       await updateLogboekSessie(state, data.duurSeconden, false);
       saveSession(state);
 
@@ -3122,7 +3158,7 @@ app.post("/api/chat", async (req, res) => {
         reply,
         history: buildHistoryForClient(state, reply),
         rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
       });
     }
 
@@ -3157,6 +3193,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     if (isOffTopic) {
+      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
       saveSession(state);
       const reply = `Ik kan je alleen helpen met deze oefening. Laten we doorgaan!\n\n**Vraag:** ${huidigItem.vraag}\n\n**Stap ${state.huidigeStap}:** ${huidigeStapTekst}`;
       return res.json({
@@ -3165,7 +3202,7 @@ app.post("/api/chat", async (req, res) => {
         reply,
         history: buildHistoryForClient(state, reply),
         rondeAfgerond: false,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
       });
     }
 
@@ -3187,7 +3224,7 @@ app.post("/api/chat", async (req, res) => {
         reply: vervolg.reply,
         history: buildHistoryForClient(state, vervolg.reply),
         rondeAfgerond: vervolg.rondeAfgerond,
-        ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+        ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
       });
     }
 
@@ -3229,7 +3266,7 @@ app.post("/api/chat", async (req, res) => {
       reply: vervolg.reply,
       history: buildHistoryForClient(state, vervolg.reply),
       rondeAfgerond: vervolg.rondeAfgerond,
-      ...(DEBUG_AI_TOKENS ? { tokenDebug } : {})
+      ...(DEBUG_AI_TOKENS ? { tokenDebug: aiRes.debug } : {})
     });
   } catch (err) {
     console.error("Chat fout:", err);
