@@ -1304,6 +1304,40 @@ Antwoord: "${leerlingAntwoord}"`;
   return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-1`, systemPrompt, userMsg, "MINIMAL");
 }
 
+async function vraagAiGrammaticaHoofdvraag(state, hoofdvraag, leerlingAntwoord) {
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). Beoordeel antwoord op hoofdvraag.
+- Negeer hoofdletters, spaties en leestekens, maar wees STRENG op spelling en accenten.
+- Geldige vertaling/synoniem van de opgave (zoals gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp (zoals nosotros) is goed, mits persoon, getal, tijd en grammatica exact kloppen.
+JSON: {"goed":bool,"offTopic":bool}.
+offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).`;
+
+  const userMsg = `Vraag: "${hoofdvraag.vraag}"\nGoed: "${hoofdvraag.antwoord}"\nLeerling: "${leerlingAntwoord}"`;
+  return callVertexGeminiJSON("Grammatica-hoofdvraag", systemPrompt, userMsg, "MINIMAL");
+}
+
+async function vraagAiGrammaticaStapPoging1(state, hoofdvraag, stap, plan, leerlingAntwoord, isLaatsteStap) {
+  const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
+  const eerdereAntwoorden = (state.stapAntwoorden || []).length > 0
+    ? state.stapAntwoorden.join(" | ")
+    : "geen";
+
+  const strengRegel = isLaatsteStap
+    ? `Beoordeel het antwoord op deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; wees STRENG op spelling en accenten. Geldige vertaling/synoniem van de opgave (gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp mag, mits persoon, getal, tijd en grammatica exact kloppen.`
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" allemaal goed).`;
+
+  const systemPrompt = `Taaldocent ${state.vak} (${state.jaar}). ${strengRegel}
+JSON: {"goed":bool,"offTopic":bool}.
+offTopic=ALLEEN kletsen/ander vak (NOOIT bij fout antwoord).
+${plan.lesmethode ? `Termen: ${plan.lesmethode}` : ""}`;
+
+  const userMsg = `Hoofdvraag: "${hoofdvraag.vraag}" (eindantwoord: "${hoofdvraag.antwoord}")
+Eerdere stappen: ${eerdereAntwoorden}
+Stap ${stap.nummer}: "${huidigeStapTekst}"
+Antwoord: "${leerlingAntwoord}"`;
+
+  return callVertexGeminiJSON(`Grammatica-stap-${stap.nummer}-poging-1`, systemPrompt, userMsg, "MINIMAL");
+}
+
 async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerlingAntwoord, isLaatsteStap) {
   const huidigeStapTekst = state.huidigeStapTekst || stap.vraag;
   const eerdereAntwoorden = (state.stapAntwoorden || []).length > 0
@@ -1318,8 +1352,8 @@ async function vraagAiGrammaticaStapPoging2(state, hoofdvraag, stap, plan, leerl
     : "";
 
   const strengRegel = isLaatsteStap
-    ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten (los woord, hele zin of weggelaten onderwerp mag).`
-    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; "E","e","-e" of "com-","com" goed).`;
+    ? `Beoordeel deze laatste stap (= eindantwoord "${hoofdvraag.antwoord}"). Negeer hoofdletters, spaties en leestekens; STRENG op spelling en accenten. Geldige vertaling/synoniem van de opgave (gelijkwaardig woord of de/het/een), hele zin of weggelaten onderwerp mag, mits persoon, getal, tijd en grammatica exact kloppen.`
+    : `Beoordeel alleen deze tussenstap (negeer hoofdletters, streepjes, leestekens, kleine typfoutjes en missende accenten; geldig synoniem/vertaling mag; "E","e","-e" of "com-","com" goed).`;
 
   const foutInstructie = isLaatsteStap
     ? `Bij goed=false: zet "${hoofdvraag.antwoord}" in "stapAntwoord", en geef in "uitleg" het goede eindantwoord (**${hoofdvraag.antwoord}**) + max 1-2 korte zinnen uitleg.`
