@@ -1,4 +1,3 @@
-
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
@@ -196,8 +195,8 @@ function formatDuur(startTijdMs, fallbackSeconden) {
 
 function buildLiveBezigTekst(state) {
   if (state.mode === "luistervaardigheid") {
-    const klaar = Object.values(state.questionStates || {}).filter((qs) => qs.afgerond).length;
-    return `Luistervaardigheid: ${state.onderwerpenStr} (${klaar}/${state.items.length} · goed: ${state.eersteKeerGoed})`;
+    const afgerond = state.afgerond ? "Afgerond" : `Ronde ${state.huidigeRonde || 1}`;
+    return `Luistervaardigheid: ${state.onderwerpenStr} (${afgerond} · 1x goed: ${state.eersteKeerGoed}/${state.items.length})`;
   }
   const label = state.mode === "grammatica" ? "Grammatica" : "Woordjes";
   if (state.inHerhaalronde) {
@@ -836,7 +835,12 @@ function buildCompactStateToken(state) {
     richting: state.richting,
     lesId: state.lesId || null,
     dialogue: state.dialogue || [],
-    questionStates: state.questionStates || {},
+    huidigeRonde: state.huidigeRonde || 1,
+    ronde1Fouten: state.ronde1Fouten || [],
+    ronde2Fouten: state.ronde2Fouten || [],
+    goedNaAudioCount: state.goedNaAudioCount || 0,
+    goedNaTekstCount: state.goedNaTekstCount || 0,
+    foutCount: state.foutCount || 0,
     items: state.items,
     stepPlans: state.stepPlans,
     huidigIndex: state.huidigIndex,
@@ -898,6 +902,7 @@ function loadSession(data) {
 }
 
 function formatStappenFout(stappenFoutObj) {
+  if (typeof stappenFoutObj === "string") return stappenFoutObj;
   const entries = Object.entries(stappenFoutObj || {}).filter(([, count]) => count > 0);
   if (entries.length === 0) return "";
   return entries.map(([label, count]) => `${label}: ${count}x`).join("; ");
@@ -954,7 +959,18 @@ async function schrijfNaarLogboek(entry) {
 async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
   const totaal = state.items.length;
   const scoreTekst = `${state.eersteKeerGoed}/${totaal}`;
-  const stappenTekst = formatStappenFout(state.stappenFout) || (afgerond ? "Geen fouten" : "");
+  let stappenTekst = "";
+
+  if (state.mode === "luistervaardigheid") {
+    const delen = [];
+    if (state.goedNaAudioCount) delen.push(`Goed na het herhalen van het fragment: ${state.goedNaAudioCount}x`);
+    if (state.goedNaTekstCount) delen.push(`Goed na het zien van de tekst: ${state.goedNaTekstCount}x`);
+    if (state.foutCount) delen.push(`Fout: ${state.foutCount}x`);
+    stappenTekst = delen.join("; ") || (afgerond ? "Geen fouten" : "");
+  } else {
+    stappenTekst = formatStappenFout(state.stappenFout) || (afgerond ? "Geen fouten" : "");
+  }
+
   const vragenTekst = formatVragenFout(state.fouteItems, state.mode) || (afgerond ? "Geen" : "");
   const duurTekst = formatDuur(state.startTijd, fallbackSeconden);
   const richtingTag = state.mode === "woordjes" && state.richting ? ` (${state.richting})` : "";
@@ -2158,7 +2174,7 @@ app.post("/api/start-grammatica", async (req, res) => {
 });
 
 // ============================================================================
-// START & ANTWOORD LUISTERVAARDIGHEID (0 AI-TOKENS!)
+// BATCHED LUISTERVAARDIGHEID: RONDE 1 (ALLES) -> RONDE 2 (AUDIO) -> RONDE 3 (TEKST) -> UITLEG
 // ============================================================================
 app.post("/api/start-luistervaardigheid", async (req, res) => {
   try {
@@ -2201,15 +2217,6 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
       return res.json({ ok: false, error: "Er staan nog geen vragen in deze luisterles." });
     }
 
-    const questionStates = {};
-    questions.forEach((q) => {
-      questionStates[String(q.id)] = {
-        pogingen: 0,
-        afgerond: false,
-        eersteKeerGoed: false
-      };
-    });
-
     const logId = await schrijfNaarLogboek({
       school,
       code: data.code,
@@ -2238,22 +2245,16 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
       richting: "",
       lesId: les.id,
       dialogue,
-      questionStates,
       items: questions,
-      stepPlans: [],
-      huidigIndex: 0,
-      herhaalIndex: 0,
-      poging: 1,
-      meerkeuzeJuisteLetter: "",
-      huidigeStap: 0,
-      huidigeStapTekst: "",
-      stapPoging: 1,
-      stapAntwoorden: [],
-      stapWaarden: {},
+      huidigeRonde: 1,
+      ronde1Fouten: [],
+      ronde2Fouten: [],
+      goedNaAudioCount: 0,
+      goedNaTekstCount: 0,
+      foutCount: 0,
       eersteKeerGoed: 0,
       fouteItems: [],
       stappenFout: {},
-      inHerhaalronde: false,
       afgerond: false,
       startTijd: Date.now(),
       weggeklikt: 0
@@ -2286,113 +2287,147 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
   }
 });
 
-app.post("/api/luister-antwoord", async (req, res) => {
+// RONDE 1: Leerling levert alle 5 antwoorden in 1x in (Officiële Cito-score!)
+app.post("/api/luister-ronde1", async (req, res) => {
   try {
     const data = req.body;
     const school = normalizeSchool(data.school);
     const state = loadSession(data);
 
     if (!state || state.mode !== "luistervaardigheid") {
-      return res.json({
-        ok: false,
-        error: "Je oefensessie is verlopen. Klik op 'Iets anders kiezen' om opnieuw te starten."
-      });
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
     }
-
-    const authCheck = await controleerEnTelAiLimiet(school, data.code || state.code, false);
-    if (!authCheck.toegestaan) return res.status(403).json({ ok: false, error: authCheck.error });
 
     if (typeof data.weggeklikt === "number") {
       state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
     }
 
-    const qId = String(data.questionId);
-    const q = (state.items || []).find((item) => String(item.id) === qId);
-    const qState = state.questionStates && state.questionStates[qId];
+    const answers = data.answers || {};
+    state.eersteKeerGoed = 0;
+    state.ronde1Fouten = [];
+    state.fouteItems = [];
 
-    if (!q || !qState) {
-      return res.json({ ok: false, error: "Vraag niet gevonden in deze sessie." });
-    }
+    const resultaten = {};
+    for (const q of state.items) {
+      const gekozenIdx = Number(answers[q.id]);
+      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = { goed: isGoed };
 
-    if (qState.afgerond) {
-      saveSession(state);
-      return res.json({
-        ok: true,
-        alreadyDone: true,
-        afgerond: state.afgerond,
-        eersteKeerGoed: state.eersteKeerGoed,
-        totaalVragen: state.items.length,
-        sessionToken: buildCompactStateToken(state)
-      });
-    }
-
-    const chosenIdx = Number(data.selectedOptionIndex);
-    const gekozenTekst = Array.isArray(q.options) && q.options[chosenIdx] ? q.options[chosenIdx] : `Optie ${chosenIdx + 1}`;
-    qState.pogingen += 1;
-
-    const isGoed = chosenIdx === Number(q.correct_option_index);
-
-    if (isGoed) {
-      qState.afgerond = true;
-      if (qState.pogingen === 1) {
-        qState.eersteKeerGoed = true;
+      if (isGoed) {
         state.eersteKeerGoed += 1;
-      } else if (qState.pogingen === 2) {
-        state.stappenFout["Na audiohint goed"] = (state.stappenFout["Na audiohint goed"] || 0) + 1;
       } else {
-        state.stappenFout["Na tekststeun goed"] = (state.stappenFout["Na tekststeun goed"] || 0) + 1;
-      }
-
-      const alleKlaar = Object.values(state.questionStates).every((qs) => qs.afgerond);
-      if (alleKlaar) {
-        state.afgerond = true;
-        await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
-        await updateLogboekSessie(state, data.duurSeconden, true);
-      } else {
-        await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
-        await updateLogboekSessie(state, data.duurSeconden, false);
-      }
-
-      saveSession(state);
-      return res.json({
-        ok: true,
-        goed: true,
-        poging: qState.pogingen,
-        correctOptionIndex: q.correct_option_index,
-        explanation: q.explanation || "",
-        afgerond: state.afgerond,
-        eersteKeerGoed: state.eersteKeerGoed,
-        totaalVragen: state.items.length,
-        sessionToken: buildCompactStateToken(state)
-      });
-    }
-
-    if (qState.pogingen === 1) {
-      const bestaatAl = state.fouteItems.some((f) => String(f.id) === qId);
-      if (!bestaatAl) {
+        state.ronde1Fouten.push(q.id);
+        const gekozenTekst = Array.isArray(q.options) && q.options[gekozenIdx] ? q.options[gekozenIdx] : `Optie ${gekozenIdx + 1}`;
         state.fouteItems.push({
           id: q.id,
           vraag: `Vraag ${q.id}: ${q.question}`,
           eersteFout: gekozenTekst
         });
       }
-      state.stappenFout["Fout 1: Audiohint"] = (state.stappenFout["Fout 1: Audiohint"] || 0) + 1;
-      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
-      await updateLogboekSessie(state, data.duurSeconden, false);
+    }
+
+    state.huidigeRonde = 2;
+
+    if (state.ronde1Fouten.length === 0) {
+      state.afgerond = true;
+      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+      await updateLogboekSessie(state, data.duurSeconden, true);
       saveSession(state);
 
       return res.json({
         ok: true,
-        goed: false,
-        stap: 1,
-        hintAudioUrl: q.hint_audio_url || null,
-        afgerond: false,
+        alleGoed: true,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        resultaten,
         sessionToken: buildCompactStateToken(state)
       });
     }
 
-    if (qState.pogingen === 2) {
-      state.stappenFout["Fout 2: Tekststeun"] = (state.stappenFout["Fout 2: Tekststeun"] || 0) + 1;
+    await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+    await updateLogboekSessie(state, data.duurSeconden, false);
+    saveSession(state);
+
+    const fouteVragenMetAudio = state.ronde1Fouten.map((id) => {
+      const q = state.items.find((item) => item.id === id);
+      return {
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        hintAudioUrl: q.hint_audio_url || null
+      };
+    });
+
+    return res.json({
+      ok: true,
+      alleGoed: false,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      resultaten,
+      fouteVragen: fouteVragenMetAudio,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Ronde 1 fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// RONDE 2: Leerling levert alle foute vragen opnieuw in met audiofragment
+app.post("/api/luister-ronde2", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "luistervaardigheid") {
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
+    }
+
+    const answers = data.answers || {};
+    state.ronde2Fouten = [];
+    state.goedNaAudioCount = 0;
+
+    const resultaten = {};
+    for (const qId of state.ronde1Fouten) {
+      const q = state.items.find((item) => item.id === qId);
+      if (!q) continue;
+
+      const gekozenIdx = Number(answers[q.id]);
+      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = { goed: isGoed };
+
+      if (isGoed) {
+        state.goedNaAudioCount += 1;
+      } else {
+        state.ronde2Fouten.push(q.id);
+      }
+    }
+
+    state.huidigeRonde = 3;
+
+    if (state.ronde2Fouten.length === 0) {
+      state.afgerond = true;
+      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+      await updateLogboekSessie(state, data.duurSeconden, true);
+      saveSession(state);
+
+      return res.json({
+        ok: true,
+        alleGoed: true,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        resultaten,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+    await updateLogboekSessie(state, data.duurSeconden, false);
+    saveSession(state);
+
+    const fouteVragenMetTekst = state.ronde2Fouten.map((id) => {
+      const q = state.items.find((item) => item.id === id);
       const hintLineIds = Array.isArray(q.hint_line_ids) ? q.hint_line_ids : [];
       const hintLines = hintLineIds
         .map((lid) => (state.dialogue || []).find((d) => d.id === lid))
@@ -2403,48 +2438,79 @@ app.post("/api/luister-antwoord", async (req, res) => {
           text: d.text
         }));
 
-      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
-      await updateLogboekSessie(state, data.duurSeconden, false);
-      saveSession(state);
-
-      return res.json({
-        ok: true,
-        goed: false,
-        stap: 2,
+      return {
+        id: q.id,
+        question: q.question,
+        options: q.options,
         hintLines,
-        highlightSnippets: Array.isArray(q.highlight_snippets) ? q.highlight_snippets : [],
-        afgerond: false,
-        sessionToken: buildCompactStateToken(state)
-      });
-    }
+        highlightSnippets: Array.isArray(q.highlight_snippets) ? q.highlight_snippets : []
+      };
+    });
 
-    qState.afgerond = true;
-    state.stappenFout["Fout 3: Uitleg (3x fout)"] = (state.stappenFout["Fout 3: Uitleg (3x fout)"] || 0) + 1;
-
-    const alleKlaar = Object.values(state.questionStates).every((qs) => qs.afgerond);
-    if (alleKlaar) {
-      state.afgerond = true;
-      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
-      await updateLogboekSessie(state, data.duurSeconden, true);
-    } else {
-      await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
-      await updateLogboekSessie(state, data.duurSeconden, false);
-    }
-
-    saveSession(state);
     return res.json({
       ok: true,
-      goed: false,
-      stap: 3,
-      correctOptionIndex: q.correct_option_index,
-      explanation: q.explanation || "",
-      afgerond: state.afgerond,
+      alleGoed: false,
       eersteKeerGoed: state.eersteKeerGoed,
       totaalVragen: state.items.length,
+      resultaten,
+      fouteVragen: fouteVragenMetTekst,
       sessionToken: buildCompactStateToken(state)
     });
   } catch (err) {
-    console.error("Luister antwoord fout:", err);
+    console.error("Ronde 2 fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// RONDE 3: Leerling levert overgebleven vragen in met tekststeun -> afsluiting met uitleg!
+app.post("/api/luister-ronde3", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "luistervaardigheid") {
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
+    }
+
+    const answers = data.answers || {};
+    state.goedNaTekstCount = 0;
+    state.foutCount = 0;
+
+    const resultaten = {};
+    for (const qId of state.ronde2Fouten) {
+      const q = state.items.find((item) => item.id === qId);
+      if (!q) continue;
+
+      const gekozenIdx = Number(answers[q.id]);
+      const isGoed = gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = {
+        goed: isGoed,
+        correctOptionIndex: q.correct_option_index,
+        explanation: q.explanation || ""
+      };
+
+      if (isGoed) {
+        state.goedNaTekstCount += 1;
+      } else {
+        state.foutCount += 1;
+      }
+    }
+
+    state.afgerond = true;
+    await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+    await updateLogboekSessie(state, data.duurSeconden, true);
+    saveSession(state);
+
+    return res.json({
+      ok: true,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      resultaten,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Ronde 3 fout:", err);
     return res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -2726,9 +2792,7 @@ app.post("/api/chat", async (req, res) => {
       });
     }
 
-    // ------------------------------------------------------------------------
     // MODUS 2: GRAMMATICA
-    // ------------------------------------------------------------------------
     const plan = getStepPlanForOnderwerp(state, huidigItem.onderwerp);
     if (!Array.isArray(state.stapAntwoorden)) state.stapAntwoorden = [];
     if (!state.stapWaarden || typeof state.stapWaarden !== "object") state.stapWaarden = {};
