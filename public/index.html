@@ -2627,7 +2627,7 @@
       return topics.includes(state.dashOnderwerp.toLowerCase());
     }
 
-    function renderDashboardSummary() {
+   function renderDashboardSummary() {
       dashSummarySection.classList.remove("hidden");
       const classStudents = state.dashData.students.filter((st) => st.klas === state.dashKlas);
       const studentCodesInClass = new Set(classStudents.map((st) => st.code));
@@ -2672,11 +2672,36 @@
       if (abandonedCount > 0) extraParts.push(`⏸️ ${abandonedCount} niet afgemaakt`);
       kpiMadeSub.textContent = `${donePct}% van de klas (${matchingSessions.length} afgerond${extraParts.length > 0 ? " • " + extraParts.join(" • ") : ""})`;
 
-      const allScores = matchingSessions.map((s) => parseScore(s.score)).filter(Boolean);
-      if (allScores.length > 0) {
-        const avgPct = allScores.reduce((sum, sc) => sum + sc.pct, 0) / allScores.length;
-        kpiScore.textContent = (avgPct / 10).toFixed(1).replace(".", ",");
-        kpiScoreSub.textContent = `${Math.round(avgPct)}% gemiddeld goed in 1x`;
+      // --- LEERRENDEMENT & CIJFERGROEI (1e poging vs Laatste poging) ---
+      const studentGrades = [];
+      classStudents.forEach((st) => {
+        const list = sessionsByStudent[st.code] || [];
+        if (list.length > 0) {
+          const firstSc = parseScore(list[0].score);
+          const lastSc = parseScore(list[list.length - 1].score);
+          if (firstSc && lastSc) {
+            studentGrades.push({
+              firstGrade: firstSc.pct / 10,
+              lastGrade: lastSc.pct / 10
+            });
+          }
+        }
+      });
+
+      if (studentGrades.length > 0) {
+        const avgFirst = studentGrades.reduce((sum, g) => sum + g.firstGrade, 0) / studentGrades.length;
+        const avgLast = studentGrades.reduce((sum, g) => sum + g.lastGrade, 0) / studentGrades.length;
+        const firstStr = avgFirst.toFixed(1).replace(".", ",");
+        const lastStr = avgLast.toFixed(1).replace(".", ",");
+
+        if (avgLast > avgFirst && avgFirst > 0) {
+          const pctGain = Math.round(((avgLast - avgFirst) / avgFirst) * 100);
+          kpiScore.innerHTML = `${firstStr} &rarr; ${lastStr} <span style="font-size:0.95rem; color:#166534; font-weight:700;">(+${pctGain}%)</span>`;
+          kpiScoreSub.textContent = `Gem. cijfer 1e &rarr; laatste poging (+${pctGain}% leerwinst)`;
+        } else {
+          kpiScore.textContent = lastStr;
+          kpiScoreSub.textContent = `Gemiddeld cijfer van de klas`;
+        }
       } else {
         kpiScore.textContent = "-";
         kpiScoreSub.textContent = liveNowCount > 0 ? `${liveNowCount} nu live bezig` : "Nog geen afgeronde rondes";
@@ -2685,7 +2710,7 @@
       const allDurations = matchingSessions.map((s) => parseDurationSec(s.tijdsduur)).filter((d) => d > 0);
       kpiTime.textContent = allDurations.length > 0 ? formatDuration(Math.round(allDurations.reduce((a, b) => a + b, 0) / allDurations.length)) : "-";
 
-if (state.dashOnderdeel === "Woordjes") {
+      if (state.dashOnderdeel === "Woordjes") {
         dashLeftPanelTitle.innerHTML = `<span>Top-5 struikelwoorden van de klas</span>`;
         dashLastColHeader.textContent = "Foute woordjes";
         renderTopWordsPanel(matchingSessions);
@@ -2698,104 +2723,105 @@ if (state.dashOnderdeel === "Woordjes") {
         dashLastColHeader.textContent = "Leesdiagnose";
         renderSkillDiagnosisPanel(matchingSessions, "Leesvaardigheid");
       } else {
-        dashLeftPanelTitle.innerHTML = `<span>Wat vinden leerlingen moeilijk? (Stappen)</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
+        dashLeftPanelTitle.innerHTML = `<span>Vastgelopen bij stappen &amp; lastige zinnen</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor details</span>`;
         dashLastColHeader.textContent = "Vastgelopen bij stappen";
         renderStepsChart(matchingSessions);
       }
-    
 
       renderAttentionCard(classStudents, sessionsByStudent, latestBezigByStudent);
       renderStudentTable(classStudents, sessionsByStudent, latestBezigByStudent);
     }
 
-    function renderSkillDiagnosisPanel(sessions, onderdeel) {
-      if (!sessions || sessions.length === 0) {
-        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen afgeronde rondes voor deze selectie.</div>`;
-        return;
-      }
-
-      const defs = onderdeel === "Leesvaardigheid"
-        ? [
-            { key: "goed na de alinea", title: "Scannen in de tekst", sub: "Goed na de alinea" },
-            { key: "goed na de kernzin", title: "Filteren binnen de alinea", sub: "Goed na de kernzin" },
-            { key: "fout", title: "Woordenschat / taalbegrip", sub: "Fout na kernzin" }
-          ]
-        : [
-            { key: "goed na het herhalen van het fragment", title: "Luisterfocus / tempo", sub: "Goed na herhalen fragment" },
-            { key: "goed na het zien van de tekst", title: "Klank-naar-tekst koppeling", sub: "Goed na zien van tekst" },
-            { key: "fout", title: "Woordenschat / taalbegrip", sub: "Fout na tekststeun" }
-          ];
-
-      const buckets = {};
-      defs.forEach((d) => { buckets[d.key] = { ...d, totalCount: 0, students: {} }; });
-
+    function renderStepsChart(sessions) {
+      const stepMap = {};
       sessions.forEach((ses) => {
         const studentKey = ses.code || ses.naam || "onbekend";
         const studentName = ses.naam || studentKey;
         parseStepErrors(ses.stappenFout).forEach(({ label, count }) => {
-          const b = buckets[label.toLowerCase()];
-          if (!b) return;
-          b.totalCount += count;
-          if (!b.students[studentKey]) b.students[studentKey] = { naam: studentName, count: 0 };
-          b.students[studentKey].count += count;
+          const key = label.toLowerCase();
+          if (!stepMap[key]) stepMap[key] = { label, count: 0, students: {} };
+          if (!stepMap[key].students[studentKey]) {
+            stepMap[key].students[studentKey] = { naam: studentName, count: 0 };
+          }
+          stepMap[key].count += count;
+          stepMap[key].students[studentKey].count += count;
         });
       });
 
-      const totalDiagEvents = defs.reduce((sum, d) => sum + buckets[d.key].totalCount, 0);
+      const sorted = Object.values(stepMap)
+        .map((item) => {
+          const studentList = Object.values(item.students).sort((a, b) => b.count - a.count || a.naam.localeCompare(b.naam, "nl"));
+          return { label: item.label, totalFouten: item.count, studentCount: studentList.length, studentList };
+        })
+        .sort((a, b) => b.studentCount - a.studentCount || b.totalFouten - a.totalFouten)
+        .slice(0, 6);
 
-      let html = `<div class="attention-group-label">Waar ging het mis? (Diagnose)</div>`;
-
-      if (totalDiagEvents === 0) {
-        html += `<div class="empty-note" style="padding:6px 0 10px; color:#166534;">Geen fouten gemaakt in de eerste ronde.</div>`;
+      let html = "";
+      if (sorted.length === 0) {
+        html += `<div class="empty-note">Nog geen stap-fouten geregistreerd voor deze selectie.</div>`;
       } else {
-        html += defs.map((d) => {
-          const b = buckets[d.key];
-          const studentList = Object.values(b.students).sort((a, b2) => b2.count - a.count || a.naam.localeCompare(b2.naam, "nl"));
-          const pct = Math.round((b.totalCount / totalDiagEvents) * 100);
-          const lText = studentList.length === 1 ? "1 leerling" : `${studentList.length} leerlingen`;
-          const countText = b.totalCount > 0 ? `${b.totalCount}&times; (${lText})` : "0&times;";
-          const tooltipLines = studentList.length > 0
-            ? studentList.map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`).join("")
-            : `<div>Nog niet voorgekomen</div>`;
-
+        const maxFouten = Math.max(...sorted.map((s) => s.totalFouten), 1);
+        html += sorted.map((item) => {
+          const lText = item.studentCount === 1 ? "1 leerling" : `${item.studentCount} leerlingen`;
+          const countText = `${item.totalFouten}&times; (${lText})`;
+          const tooltipLines = item.studentList.map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`).join("");
           return `
-            <div class="bar-item ${studentList.length > 0 ? "interactive" : ""}">
+            <div class="bar-item interactive">
               <div class="bar-label-row">
-                <span>${escapeHtml(b.title)} <span class="dash-meta" style="font-weight:500;">(${escapeHtml(b.sub)})</span></span>
+                <span>${escapeHtml(item.label)}</span>
                 <span>${countText}</span>
               </div>
               <div class="bar-track">
-                <div class="bar-fill" style="width:${b.totalCount > 0 ? Math.max(6, pct) : 0}%"></div>
+                <div class="bar-fill" style="width:${Math.max(8, Math.round((item.totalFouten / maxFouten) * 100))}%"></div>
               </div>
-              ${studentList.length > 0 ? `<div class="step-tooltip"><div class="step-tooltip-title">${escapeHtml(b.sub)}</div>${tooltipLines}</div>` : ""}
+              <div class="step-tooltip">
+                <div class="step-tooltip-title">${escapeHtml(item.label)}</div>
+                ${tooltipLines}
+              </div>
             </div>
           `;
         }).join("");
       }
 
-      // Deel 2: Meest foute vragen uit de 1e ronde
+      // --- TOP FOUTE ZINNEN BIJ GRAMMATICA (MET ANTI-WASLIJST BUNDELING) ---
       const qMap = {};
       sessions.forEach((ses) => {
         const studentName = ses.naam || ses.code || "Onbekend";
         parseQuestionMistakes(ses.vragenFout).forEach((raw) => {
           const parts = raw.split("->");
           const qLabel = parts[0].trim();
-          const foutDetail = parts[1] ? parts[1].replace(/^fout:\s*/i, "").replace(/^"|"$/g, "").trim() : "";
+          let fout = parts[1] ? parts[1].replace(/^fout:\s*/i, "").replace(/^"|"$/g, "").trim() : "";
+          if (fout.length > 28) fout = fout.slice(0, 26) + "...";
+
           const key = qLabel.toLowerCase();
-          if (!qMap[key]) qMap[key] = { label: qLabel, count: 0, details: [] };
+          if (!qMap[key]) qMap[key] = { label: qLabel, count: 0, fouteAntwoorden: {} };
           qMap[key].count += 1;
-          qMap[key].details.push({ naam: studentName, fout: foutDetail });
+
+          const foutKey = fout.toLowerCase() || "fout";
+          if (!qMap[key].fouteAntwoorden[foutKey]) {
+            qMap[key].fouteAntwoorden[foutKey] = { label: fout || "Onjuist", count: 0, namen: [] };
+          }
+          qMap[key].fouteAntwoorden[foutKey].count += 1;
+          qMap[key].fouteAntwoorden[foutKey].namen.push(studentName);
         });
       });
 
       const topQuestions = Object.values(qMap).sort((a, b) => b.count - a.count).slice(0, 5);
       if (topQuestions.length > 0) {
-        html += `<div class="attention-group-label" style="margin-top:14px;">Meest foute vragen (1e ronde)</div>`;
+        html += `<div class="attention-group-label" style="margin-top:14px;">Meest foute zinnen / opgaven</div>`;
         html += topQuestions.map((q) => {
           const pct = Math.min(100, Math.round((q.count / sessions.length) * 100));
-          const tooltipLines = q.details
-            .map((dt) => `<div>${escapeHtml(dt.naam)}${dt.fout ? `: <strong>${escapeHtml(dt.fout)}</strong>` : ""}</div>`)
-            .join("");
+
+          // Groepeer foute antwoorden (max top 3 + overig verzamelregeltje)
+          const sortedFouten = Object.values(q.fouteAntwoorden).sort((a, b) => b.count - a.count);
+          const top3 = sortedFouten.slice(0, 3);
+          const rest = sortedFouten.slice(3);
+          const restCount = rest.reduce((s, r) => s + r.count, 0);
+
+          let tooltipLines = top3.map((fa) => `<div>&bull; "<strong>${escapeHtml(fa.label)}</strong>" &ndash; ${fa.count}&times; (${escapeHtml(fa.namen.slice(0, 3).join(", "))}${fa.namen.length > 3 ? "..." : ""})</div>`).join("");
+          if (restCount > 0) {
+            tooltipLines += `<div style="margin-top:3px; opacity:0.8;">+ ${restCount} overige antwoorden</div>`;
+          }
 
           return `
             <div class="bar-item interactive">
@@ -2807,7 +2833,7 @@ if (state.dashOnderdeel === "Woordjes") {
                 <div class="bar-fill" style="width:${Math.max(8, pct)}%"></div>
               </div>
               <div class="step-tooltip">
-                <div class="step-tooltip-title">Foute antwoorden (${q.count})</div>
+                <div class="step-tooltip-title">Denkfouten bij deze opgave (${q.count}&times;)</div>
                 ${tooltipLines}
               </div>
             </div>
@@ -2825,101 +2851,30 @@ if (state.dashOnderdeel === "Woordjes") {
         });
       });
     }
-    
-    function renderStepsChart(sessions) {
-      const stepMap = {};
-      sessions.forEach((ses) => {
-        const studentKey = ses.code || ses.naam || "onbekend";
-        const studentName = ses.naam || studentKey;
-        parseStepErrors(ses.stappenFout).forEach(({ label, count }) => {
-          const key = label.toLowerCase();
-          if (!stepMap[key]) stepMap[key] = { label, students: {} };
-          if (!stepMap[key].students[studentKey]) {
-            stepMap[key].students[studentKey] = { naam: studentName, count: 0 };
-          }
-          stepMap[key].students[studentKey].count += count;
-        });
-      });
-
-      const sorted = Object.values(stepMap)
-        .map((item) => {
-          const studentList = Object.values(item.students).sort((a, b) => b.count - a.count || a.naam.localeCompare(b.naam, "nl"));
-          const totalFouten = studentList.reduce((s, st) => s + st.count, 0);
-          return { label: item.label, studentCount: studentList.length, totalFouten, studentList };
-        })
-        .sort((a, b) => b.studentCount - a.studentCount || b.totalFouten - a.totalFouten)
-        .slice(0, 6);
-
-      if (sorted.length === 0) {
-        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen hulpstappen geregistreerd voor deze selectie.</div>`;
-        return;
-      }
-
-      const maxStudentCount = sorted[0].studentCount;
-      dashLeftPanelBody.innerHTML = sorted.map((item) => {
-        const leerlingLabel = item.studentCount === 1 ? "1 leerling" : `${item.studentCount} leerlingen`;
-        const tooltipLines = item.studentList.map((st) => `<div>${escapeHtml(st.naam)} (${st.count}&times;)</div>`).join("");
-        return `
-          <div class="bar-item interactive">
-            <div class="bar-label-row">
-              <span>${escapeHtml(item.label)}</span>
-              <span>${leerlingLabel}</span>
-            </div>
-            <div class="bar-track">
-              <div class="bar-fill" style="width:${Math.max(8, Math.round((item.studentCount / maxStudentCount) * 100))}%"></div>
-            </div>
-            <div class="step-tooltip">
-              <div class="step-tooltip-title">Leerlingen (${item.studentCount})</div>
-              ${tooltipLines}
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      dashLeftPanelBody.querySelectorAll(".bar-item.interactive").forEach((bar) => {
-        bar.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const wasOpen = bar.classList.contains("open");
-          dashLeftPanelBody.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
-          if (!wasOpen) bar.classList.add("open");
-        });
-      });
-    }
-
-    function renderTopWordsPanel(sessions) {
-      const wordCounts = {};
-      sessions.forEach((ses) => {
-        parseQuestionMistakes(ses.vragenFout).forEach((item) => {
-          const core = item.split("->")[0].trim();
-          const key = core.toLowerCase();
-          if (!wordCounts[key]) wordCounts[key] = { label: core, count: 0 };
-          wordCounts[key].count += 1;
-        });
-      });
-      const sorted = Object.values(wordCounts).sort((a, b) => b.count - a.count).slice(0, 5);
-      if (sorted.length === 0) {
-        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen struikelwoorden gevonden voor deze selectie.</div>`;
-        return;
-      }
-      const maxCount = sorted[0].count;
-      dashLeftPanelBody.innerHTML = sorted.map((item, idx) => `
-        <div class="bar-item">
-          <div class="bar-label-row"><span>${idx + 1}. ${escapeHtml(item.label)}</span><span>${item.count}&times; fout</span></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(10, Math.round((item.count / maxCount) * 100))}%"></div></div>
-        </div>
-      `).join("");
-    }
 
     function renderAttentionCard(classStudents, sessionsByStudent, latestBezigByStudent) {
       const lowScoreItems = [];
       const highLeaveItems = [];
+      const trueQuitters = [];
       const missingStudents = [];
 
       classStudents.forEach((st) => {
         const list = sessionsByStudent[st.code] || [];
         const bezigInfo = latestBezigByStudent[st.code];
+
+        // 1. Echte afhaker: 0 voltooide rondes én gestopt halverwege
+        if (list.length === 0 && bezigInfo && !bezigInfo.isLiveNow) {
+          trueQuitters.push(`
+            <div class="attention-item">
+              <span><button type="button" class="student-link" data-code="${escapeHtml(st.code)}">${escapeHtml(st.naam)}</button></span>
+              <span class="badge badge-mid">⏸️ Afgehaakt halverwege (${escapeHtml(bezigInfo.session.score || "0/?")})</span>
+            </div>
+          `);
+          return;
+        }
+
         if (list.length === 0) {
-          if (!bezigInfo || !bezigInfo.isLiveNow) missingStudents.push({ st, bezigInfo });
+          if (!bezigInfo || !bezigInfo.isLiveNow) missingStudents.push({ st });
           return;
         }
 
@@ -2949,6 +2904,9 @@ if (state.dashOnderdeel === "Woordjes") {
       });
 
       let html = "";
+      if (trueQuitters.length > 0) {
+        html += `<div class="attention-group-label" style="color:#b45309;">Afgehaakt halverwege (${trueQuitters.length})</div>` + trueQuitters.join("");
+      }
       if (lowScoreItems.length > 0) {
         html += `<div class="attention-group-label">Score 6 of lager (${lowScoreItems.length})</div>` + lowScoreItems.join("");
       }
