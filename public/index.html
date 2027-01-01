@@ -67,21 +67,7 @@
     .chat-topbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
     .chat-context { font-size: 0.85rem; color: var(--text-muted); }
     .chat-context strong { color: var(--text); display: block; font-size: 0.95rem; }
-    .chat-messages {
-      height: 410px;
-      overflow-y: auto;
-      padding: 12px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      margin-bottom: 12px;
-      -webkit-user-select: none;
-      -moz-user-select: none;
-      user-select: none;
-    }
+    .chat-messages { height: 410px; overflow-y: auto; padding: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; -webkit-user-select: none; -moz-user-select: none; user-select: none; }
     .msg { max-width: 85%; padding: 11px 15px; border-radius: 14px; font-size: 0.95rem; line-height: 1.5; word-wrap: break-word; }
     .msg-ai { align-self: flex-start; background: white; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
     .msg-user { align-self: flex-end; background: var(--primary); color: white; border-bottom-right-radius: 4px; }
@@ -99,7 +85,7 @@
     .chat-input-row button:disabled { background: #cbd5e1; cursor: not-allowed; }
     .round-finished-bar { background: #dcfce7; border: 1px solid #86efac; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; font-weight: 600; color: #166534; }
 
-    /* LUISTERVAARDIGHEID BATCH-RONDEN */
+    /* LUISTERVAARDIGHEID & LEESVAARDIGHEID BATCH-RONDEN */
     .luister-player-box { background: var(--primary-light); border: 2px solid #99f6e4; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
     .luister-player-title { font-size: 0.9rem; font-weight: 700; color: var(--primary); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .luister-player-hint { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; }
@@ -123,9 +109,23 @@
     .luister-hint-section { margin-top: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; }
     .luister-hint-audio { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 0.86rem; }
     .luister-hint-text { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 0.86rem; }
-    .luister-line { margin-top: 6px; padding: 6px 9px; background: white; border-radius: 8px; border: 1px solid #dbeafe; color: var(--text); }
+    .luister-line { margin-top: 6px; padding: 6px 9px; background: white; border-radius: 8px; border: 1px solid #dbeafe; color: var(--text); line-height: 1.55; }
     .luister-highlight { background: #fef08a; padding: 1px 3px; border-radius: 4px; font-weight: 700; }
     .luister-explanation-box { margin-top: 10px; padding: 10px 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #7f1d1d; font-size: 0.88rem; line-height: 1.45; }
+
+    /* LEESVAARDIGHEID SPLIT-SCREEN */
+    .lees-split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    .lees-split.single-col { grid-template-columns: 1fr; }
+    @media (max-width: 860px) { .lees-split { grid-template-columns: 1fr; } }
+    .lees-text-panel { background: #f8fafc; border: 1.5px solid var(--border); border-radius: 12px; padding: 16px; -webkit-user-select: none; -moz-user-select: none; user-select: none; }
+    .lees-text-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .lees-text-header strong { font-size: 0.95rem; color: var(--primary); }
+    .lees-toggle-btn { display: none; }
+    @media (max-width: 860px) { .lees-toggle-btn { display: inline-block; } }
+    .lees-text-body { max-height: 510px; overflow-y: auto; padding-right: 6px; font-size: 0.97rem; line-height: 1.68; color: var(--text); }
+    .lees-paragraph { margin-bottom: 14px; }
+    .lees-paragraph:last-child { margin-bottom: 0; }
+    .lees-hint-sentence { margin-top: 6px; padding: 8px 11px; background: #fef9c3; border: 1px solid #fde047; border-radius: 8px; color: #0f172a; font-weight: 600; line-height: 1.55; }
 
     /* DASHBOARD */
     .dash-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
@@ -208,7 +208,7 @@
     <div class="header">
       <div>
         <h1 id="headerTitle">Leerchat</h1>
-        <p id="headerSubtitle">Oefen woordjes, grammatica en luistervaardigheid</p>
+        <p id="headerSubtitle">Oefen woordjes, grammatica, luisteren en lezen</p>
       </div>
       <div id="userBadge" class="header-actions hidden">
         <div class="user-badge"><span id="displayUserInfo"></span></div>
@@ -313,6 +313,18 @@
             <div id="startLuisterError" class="error-msg"></div>
           </div>
         </div>
+
+        <div id="stepLees" class="step-section hidden">
+          <div class="step-header">
+            <div class="step-title"><span class="step-number">5</span> Kies een leestekst</div>
+          </div>
+          <div id="leesOptions" class="options-grid" style="margin-bottom: 20px;"></div>
+
+          <div id="leesSettings" class="hidden fade-in">
+            <button id="startLeesBtn" class="btn-primary" type="button">Start leesoefening &rarr;</button>
+            <div id="startLeesError" class="error-msg"></div>
+          </div>
+        </div>
       </div>
 
       <!-- 3. INGEBOUWDE OEFENCHAT -->
@@ -374,6 +386,46 @@
 
         <div style="margin-top: 10px;">
           <button id="luisterActionBtn" class="btn-primary" type="button" disabled>Antwoorden controleren (0/5)</button>
+        </div>
+      </div>
+
+      <!-- 3C. LEESVAARDIGHEID SCHERM (SPLIT-SCREEN IN RONDE 1, DIAGNOSE IN RONDE 2 & 3) -->
+      <div id="leesView" class="hidden fade-in">
+        <div class="chat-topbar">
+          <div class="chat-context">
+            <strong id="leesTitle"></strong>
+            <span id="leesSubtitle"></span>
+          </div>
+          <button id="leesBackBtn" class="btn-secondary" type="button">&larr; Iets anders kiezen</button>
+        </div>
+
+        <div id="leesSplitWrap" class="lees-split">
+          <div id="leesTextPanel" class="lees-text-panel">
+            <div class="lees-text-header">
+              <strong>&#128214; De leestekst</strong>
+              <button id="leesToggleTextBtn" class="btn-secondary lees-toggle-btn" type="button">Verberg tekst</button>
+            </div>
+            <div id="leesTextBody" class="lees-text-body"></div>
+          </div>
+
+          <div id="leesQuestionsCol">
+            <div id="leesRoundBanner" class="luister-round-banner">
+              Ronde 1: Lees de volledige tekst en beantwoord alle vragen.
+            </div>
+
+            <div id="leesError" class="error-msg"></div>
+
+            <div id="leesFinishedBar" class="round-finished-bar hidden fade-in">
+              <span id="leesFinishedText">&#10003; Leesoefening afgerond!</span>
+              <button id="leesFinishedNewBtn" class="btn-secondary" type="button" style="background:white;">Kies een nieuwe oefening &rarr;</button>
+            </div>
+
+            <div id="leesQuestionsList" class="luister-questions-scroll"></div>
+
+            <div style="margin-top: 10px;">
+              <button id="leesActionBtn" class="btn-primary" type="button" disabled>Antwoorden controleren (0/5)</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -573,6 +625,7 @@
       selectedHoofdstukken: [],
       selectedOnderwerpen: [],
       selectedLuisterLes: null,
+      selectedLeesLes: null,
 
       chatMode: "woordjes",
       chatWords: [],
@@ -591,6 +644,13 @@
       luisterRound: 1,
       luisterCurrentQuestions: [],
       luisterSelectedAnswers: {},
+
+      leesSessionId: null,
+      leesSessionToken: null,
+      leesRound: 1,
+      leesParagraphs: [],
+      leesCurrentQuestions: [],
+      leesSelectedAnswers: {},
 
       dashData: null,
       dashVak: null,
@@ -624,6 +684,7 @@
     const menuView = document.getElementById("menuView");
     const chatView = document.getElementById("chatView");
     const luisterView = document.getElementById("luisterView");
+    const leesView = document.getElementById("leesView");
     const dashboardView = document.getElementById("dashboardView");
     const studentDetailView = document.getElementById("studentDetailView");
 
@@ -640,6 +701,7 @@
     const stepWoordjes = document.getElementById("stepWoordjes");
     const stepGrammatica = document.getElementById("stepGrammatica");
     const stepLuister = document.getElementById("stepLuister");
+    const stepLees = document.getElementById("stepLees");
 
     const vakOptionsEl = document.getElementById("vakOptions");
     const jaarOptionsEl = document.getElementById("jaarOptions");
@@ -648,6 +710,7 @@
     const hoofdstukOptionsEl = document.getElementById("hoofdstukOptions");
     const onderwerpOptionsEl = document.getElementById("onderwerpOptions");
     const luisterOptionsEl = document.getElementById("luisterOptions");
+    const leesOptionsEl = document.getElementById("leesOptions");
 
     const selectAllChaptersBtn = document.getElementById("selectAllChaptersBtn");
 
@@ -664,6 +727,10 @@
     const luisterSettings = document.getElementById("luisterSettings");
     const startLuisterBtn = document.getElementById("startLuisterBtn");
     const startLuisterError = document.getElementById("startLuisterError");
+
+    const leesSettings = document.getElementById("leesSettings");
+    const startLeesBtn = document.getElementById("startLeesBtn");
+    const startLeesError = document.getElementById("startLeesError");
 
     const chatTitle = document.getElementById("chatTitle");
     const chatSubtitle = document.getElementById("chatSubtitle");
@@ -688,6 +755,21 @@
     const luisterFinishedNewBtn = document.getElementById("luisterFinishedNewBtn");
     const luisterQuestionsList = document.getElementById("luisterQuestionsList");
     const luisterActionBtn = document.getElementById("luisterActionBtn");
+
+    const leesTitle = document.getElementById("leesTitle");
+    const leesSubtitle = document.getElementById("leesSubtitle");
+    const leesBackBtn = document.getElementById("leesBackBtn");
+    const leesSplitWrap = document.getElementById("leesSplitWrap");
+    const leesTextPanel = document.getElementById("leesTextPanel");
+    const leesToggleTextBtn = document.getElementById("leesToggleTextBtn");
+    const leesTextBody = document.getElementById("leesTextBody");
+    const leesRoundBanner = document.getElementById("leesRoundBanner");
+    const leesError = document.getElementById("leesError");
+    const leesFinishedBar = document.getElementById("leesFinishedBar");
+    const leesFinishedText = document.getElementById("leesFinishedText");
+    const leesFinishedNewBtn = document.getElementById("leesFinishedNewBtn");
+    const leesQuestionsList = document.getElementById("leesQuestionsList");
+    const leesActionBtn = document.getElementById("leesActionBtn");
 
     const dashLastUpdated = document.getElementById("dashLastUpdated");
     const refreshDashBtn = document.getElementById("refreshDashBtn");
@@ -740,9 +822,15 @@
     chatInput.addEventListener("copy", (e) => { e.preventDefault(); showCopyPasteNotice("Kopiëren is uitgeschakeld."); });
     chatMessages.addEventListener("copy", (e) => { e.preventDefault(); showCopyPasteNotice("Kopiëren is uitgeschakeld."); });
     luisterQuestionsList.addEventListener("copy", (e) => e.preventDefault());
+    leesQuestionsList.addEventListener("copy", (e) => e.preventDefault());
+    leesTextBody.addEventListener("copy", (e) => e.preventDefault());
+    leesTextBody.addEventListener("contextmenu", (e) => e.preventDefault());
 
     function registerPageLeave() {
-      const inOefening = !chatView.classList.contains("hidden") || !luisterView.classList.contains("hidden");
+      const inOefening =
+        !chatView.classList.contains("hidden") ||
+        !luisterView.classList.contains("hidden") ||
+        !leesView.classList.contains("hidden");
       if (!inOefening || state.isRoundFinished) return;
       const now = Date.now();
       if (now - state.lastLeaveTimestamp < 1500) return;
@@ -794,6 +882,7 @@
       menuView.classList.add("hidden");
       chatView.classList.add("hidden");
       luisterView.classList.add("hidden");
+      leesView.classList.add("hidden");
       dashboardView.classList.add("hidden");
       studentDetailView.classList.add("hidden");
     }
@@ -826,7 +915,7 @@
       loginView.classList.remove("hidden");
       userBadge.classList.add("hidden");
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Oefen woordjes, grammatica en luistervaardigheid";
+      headerSubtitle.textContent = "Oefen woordjes, grammatica, luisteren en lezen";
       studentCodeInput.value = "";
       loginError.textContent = "";
       studentCodeInput.focus();
@@ -877,7 +966,7 @@
       menuView.classList.remove("hidden");
       updateHeaderForUser(false);
       headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
-      headerSubtitle.textContent = "Oefen woordjes, grammatica en luistervaardigheid";
+      headerSubtitle.textContent = "Oefen woordjes, grammatica, luisteren en lezen";
       welcomeBanner.textContent = `Hoi ${state.naam}! Kies hieronder wat je wilt gaan oefenen.`;
 
       if (!state.menu || !state.menu.vakken || state.menu.vakken.length === 0) {
@@ -960,12 +1049,14 @@
       state.selectedHoofdstukken = [];
       state.selectedOnderwerpen = [];
       state.selectedLuisterLes = null;
+      state.selectedLeesLes = null;
       stepJaar.classList.add("hidden");
       stepPeriode.classList.add("hidden");
       stepOnderdeel.classList.add("hidden");
       stepWoordjes.classList.add("hidden");
       stepGrammatica.classList.add("hidden");
       stepLuister.classList.add("hidden");
+      stepLees.classList.add("hidden");
     }
 
     function renderVakken() {
@@ -990,6 +1081,7 @@
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
           stepLuister.classList.add("hidden");
+          stepLees.classList.add("hidden");
         });
         vakOptionsEl.appendChild(btn);
       });
@@ -1015,6 +1107,7 @@
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
           stepLuister.classList.add("hidden");
+          stepLees.classList.add("hidden");
         });
         jaarOptionsEl.appendChild(btn);
       });
@@ -1038,6 +1131,7 @@
           stepWoordjes.classList.add("hidden");
           stepGrammatica.classList.add("hidden");
           stepLuister.classList.add("hidden");
+          stepLees.classList.add("hidden");
         });
         periodeOptionsEl.appendChild(btn);
       });
@@ -1057,6 +1151,9 @@
       if (state.selectedPeriode.luistervaardigheid) {
         opties.push({ id: "luistervaardigheid", naam: "Luistervaardigheid", icon: "🎧", sub: `${state.selectedPeriode.luistervaardigheid.lessen.length} les(sen)` });
       }
+      if (state.selectedPeriode.leesvaardigheid) {
+        opties.push({ id: "leesvaardigheid", naam: "Leesvaardigheid", icon: "📖", sub: `${state.selectedPeriode.leesvaardigheid.lessen.length} les(sen)` });
+      }
 
       opties.forEach((opt) => {
         const isSelected = state.selectedOnderdeel === opt.id;
@@ -1068,28 +1165,32 @@
           state.selectedOnderdeel = opt.id;
           renderOnderdelen();
 
+          stepWoordjes.classList.add("hidden");
+          stepGrammatica.classList.add("hidden");
+          stepLuister.classList.add("hidden");
+          stepLees.classList.add("hidden");
+
           if (opt.id === "woordjes") {
             state.selectedHoofdstukken = [];
             renderHoofdstukken();
             updateRichtingOptions();
-            stepGrammatica.classList.add("hidden");
-            stepLuister.classList.add("hidden");
             woordjesSettings.classList.add("hidden");
             revealStep(stepWoordjes);
           } else if (opt.id === "grammatica") {
             state.selectedOnderwerpen = [];
             renderOnderwerpen();
-            stepWoordjes.classList.add("hidden");
-            stepLuister.classList.add("hidden");
             grammaticaSettings.classList.add("hidden");
             revealStep(stepGrammatica);
-          } else {
+          } else if (opt.id === "luistervaardigheid") {
             state.selectedLuisterLes = null;
             renderLuisterLessen();
-            stepWoordjes.classList.add("hidden");
-            stepGrammatica.classList.add("hidden");
             luisterSettings.classList.add("hidden");
             revealStep(stepLuister);
+          } else {
+            state.selectedLeesLes = null;
+            renderLeesLessen();
+            leesSettings.classList.add("hidden");
+            revealStep(stepLees);
           }
         });
         onderdeelOptionsEl.appendChild(btn);
@@ -1178,6 +1279,26 @@
           revealStep(luisterSettings);
         });
         luisterOptionsEl.appendChild(btn);
+      });
+    }
+
+    function renderLeesLessen() {
+      leesOptionsEl.innerHTML = "";
+      if (!state.selectedPeriode || !state.selectedPeriode.leesvaardigheid) return;
+      const lessen = state.selectedPeriode.leesvaardigheid.lessen;
+      lessen.forEach((les) => {
+        const isSelected = state.selectedLeesLes && state.selectedLeesLes.id === les.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `option-card ${isSelected ? "selected" : ""}`;
+        const subTekst = `${les.cefr ? les.cefr + " • " : ""}${les.aantalVragen} vragen`;
+        btn.innerHTML = `<span>${escapeHtml(les.naam)}</span><span class="option-sub">${escapeHtml(subTekst)}</span>`;
+        btn.addEventListener("click", () => {
+          state.selectedLeesLes = les;
+          renderLeesLessen();
+          revealStep(leesSettings);
+        });
+        leesOptionsEl.appendChild(btn);
       });
     }
 
@@ -1362,7 +1483,6 @@
       luisterActionBtn.disabled = answeredCount < totalNeeded || state.isRoundFinished;
     }
 
-    // --- RONDE 1 ---
     function setupLuisterRound1(questions) {
       state.luisterRound = 1;
       state.luisterCurrentQuestions = questions;
@@ -1370,10 +1490,7 @@
       luisterRoundBanner.textContent = `Ronde 1: Beantwoord alle ${questions.length} vragen en klik onderaan op 'Antwoorden controleren'.`;
       renderQuestionsBatch(questions, 1);
       updateLuisterActionButton(questions.length, "Antwoorden controleren");
-
-      luisterActionBtn.onclick = async () => {
-        submitLuisterRound1();
-      };
+      luisterActionBtn.onclick = () => submitLuisterRound1();
     }
 
     async function submitLuisterRound1() {
@@ -1400,14 +1517,11 @@
           updateLuisterActionButton(state.luisterCurrentQuestions.length, "Antwoorden controleren");
           return;
         }
-
         if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
-
         if (data.alleGoed) {
           finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
-
         setupLuisterRound2(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
@@ -1415,7 +1529,6 @@
       }
     }
 
-    // --- RONDE 2 ---
     function setupLuisterRound2(wrongQuestions, scoreRonde1, total) {
       state.luisterRound = 2;
       state.luisterCurrentQuestions = wrongQuestions;
@@ -1424,10 +1537,7 @@
       luisterRoundBanner.innerHTML = `<strong>Ronde 2 (Audiofragmenten):</strong> Je had ${scoreRonde1} van de ${total} vragen in 1x goed. Luister bij de overgebleven ${wrongQuestions.length} vraag/vragen naar het fragment en kies opnieuw!`;
       renderQuestionsBatch(wrongQuestions, 2);
       updateLuisterActionButton(wrongQuestions.length, "Ronde 2 controleren");
-
-      luisterActionBtn.onclick = async () => {
-        submitLuisterRound2();
-      };
+      luisterActionBtn.onclick = () => submitLuisterRound2();
       luisterRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
@@ -1455,14 +1565,11 @@
           updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 2 controleren");
           return;
         }
-
         if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
-
         if (data.alleGoed) {
           finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
-
         setupLuisterRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
@@ -1470,7 +1577,6 @@
       }
     }
 
-    // --- RONDE 3 ---
     function setupLuisterRound3(stillWrongQuestions, scoreRonde1, total) {
       state.luisterRound = 3;
       state.luisterCurrentQuestions = stillWrongQuestions;
@@ -1479,10 +1585,7 @@
       luisterRoundBanner.innerHTML = `<strong>Ronde 3 (Tekststeun):</strong> Bijna! Lees bij de laatste ${stillWrongQuestions.length} vraag/vragen het tekstfragment mee en kies je definitieve antwoord.`;
       renderQuestionsBatch(stillWrongQuestions, 3);
       updateLuisterActionButton(stillWrongQuestions.length, "Ronde 3 controleren");
-
-      luisterActionBtn.onclick = async () => {
-        submitLuisterRound3();
-      };
+      luisterActionBtn.onclick = () => submitLuisterRound3();
       luisterRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
@@ -1510,34 +1613,24 @@
           updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 3 controleren");
           return;
         }
-
         if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
 
         const letters = ["A", "B", "C", "D"];
         Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
           const card = document.getElementById(`luisterCard_${qId}`);
           if (!card) return;
-
           const badge = card.querySelector(".luister-q-badge");
           const allBtns = Array.from(card.querySelectorAll(".luister-opt-btn"));
           allBtns.forEach((b) => b.disabled = true);
 
           if (resInfo.goed) {
             card.classList.add("q-done-good");
-            if (badge) {
-              badge.className = "badge badge-good luister-q-badge";
-              badge.textContent = "✓ Goed na het zien van de tekst";
-            }
+            if (badge) { badge.className = "badge badge-good luister-q-badge"; badge.textContent = "✓ Goed na het zien van de tekst"; }
           } else {
             card.classList.add("q-done-fail");
-            if (badge) {
-              badge.className = "badge badge-low luister-q-badge";
-              badge.textContent = "Fout";
-            }
-
+            if (badge) { badge.className = "badge badge-low luister-q-badge"; badge.textContent = "Fout"; }
             const correctBtn = allBtns[Number(resInfo.correctOptionIndex)];
             if (correctBtn) correctBtn.classList.add("opt-correct");
-
             const expBox = document.createElement("div");
             expBox.className = "luister-explanation-box fade-in";
             expBox.innerHTML = `<strong>Juiste antwoord: ${letters[Number(resInfo.correctOptionIndex)] || ""}.</strong> ${escapeHtml(resInfo.explanation || "")}`;
@@ -1600,17 +1693,12 @@
 
         const badge = card.querySelector(".luister-q-badge");
         const optBtns = card.querySelectorAll(".luister-opt-btn");
-
         optBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
             optBtns.forEach((b) => b.classList.remove("opt-selected"));
             btn.classList.add("opt-selected");
-            const oIdx = Number(btn.dataset.optIdx);
-            state.luisterSelectedAnswers[q.id] = oIdx;
-            if (badge) {
-              badge.className = "badge badge-neutral luister-q-badge";
-              badge.textContent = "Gekozen";
-            }
+            state.luisterSelectedAnswers[q.id] = Number(btn.dataset.optIdx);
+            if (badge) { badge.className = "badge badge-neutral luister-q-badge"; badge.textContent = "Gekozen"; }
             updateLuisterActionButton(questions.length, roundNum === 1 ? "Antwoorden controleren" : `Ronde ${roundNum} controleren`);
           });
         });
@@ -1630,6 +1718,333 @@
     luisterBackBtn.addEventListener("click", () => showMenu());
     luisterFinishedNewBtn.addEventListener("click", () => showMenu());
 
+    // =========================================================================
+    // LEESVAARDIGHEID (RONDE 1: HELE TEKST -> RONDE 2: ALINEA -> RONDE 3: KERNZIN -> UITLEG)
+    // =========================================================================
+    startLeesBtn.addEventListener("click", async () => {
+      if (!state.selectedLeesLes) return;
+      startLeesError.textContent = "";
+      startLeesBtn.disabled = true;
+      startLeesBtn.textContent = "Leesoefening openen...";
+
+      try {
+        const res = await fetch("/api/start-leesvaardigheid", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            code: state.code,
+            naam: state.naam,
+            vak: state.selectedVak.naam,
+            jaar: state.selectedJaar.naam,
+            periode: state.selectedPeriode.naam,
+            lesId: state.selectedLeesLes.id
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          startLeesError.textContent = data.error || "Kon de leesles niet starten.";
+          return;
+        }
+
+        state.leesSessionId = data.sessionId;
+        state.leesSessionToken = data.sessionToken;
+        state.leesRound = 1;
+        state.leesParagraphs = data.paragraphs || [];
+        state.leesCurrentQuestions = data.questions || [];
+        state.leesSelectedAnswers = {};
+        openLeesView(data);
+      } catch (err) {
+        startLeesError.textContent = "Verbinding met de server mislukt.";
+      } finally {
+        startLeesBtn.disabled = false;
+        startLeesBtn.innerHTML = "Start leesoefening &rarr;";
+      }
+    });
+
+    leesToggleTextBtn.addEventListener("click", () => {
+      const hidden = leesTextBody.classList.toggle("hidden");
+      leesToggleTextBtn.textContent = hidden ? "Toon tekst" : "Verberg tekst";
+    });
+
+    function openLeesView(data) {
+      stopDashAutoRefresh();
+      hideAllViews();
+      mainContainer.classList.add("wide");
+      leesView.classList.remove("hidden");
+      headerTitle.textContent = `Leerchat • ${state.schoolNaam}`;
+      headerSubtitle.textContent = "Leesvaardigheid";
+
+      leesError.textContent = "";
+      leesFinishedBar.classList.add("hidden");
+      leesActionBtn.classList.remove("hidden");
+      leesTextBody.classList.remove("hidden");
+      leesToggleTextBtn.textContent = "Verberg tekst";
+      state.chatStartTime = Date.now();
+      state.leaveCount = 0;
+      state.lastLeaveTimestamp = 0;
+      state.isRoundFinished = false;
+
+      leesTitle.textContent = `${state.selectedVak.naam} — ${data.titel}`;
+      leesSubtitle.textContent = `${data.cefr ? data.cefr + " • " : ""}${data.questions.length} vragen`;
+
+      leesTextBody.innerHTML = (data.paragraphs || [])
+        .map((p) => `<p class="lees-paragraph">${escapeHtml(p.text)}</p>`)
+        .join("");
+
+      setupLeesRound1(data.questions || []);
+    }
+
+    function updateLeesActionButton(totalNeeded, roundLabel) {
+      const answeredCount = Object.keys(state.leesSelectedAnswers).length;
+      leesActionBtn.textContent = `${roundLabel} (${answeredCount}/${totalNeeded} ingevuld)`;
+      leesActionBtn.disabled = answeredCount < totalNeeded || state.isRoundFinished;
+    }
+
+    function setupLeesRound1(questions) {
+      state.leesRound = 1;
+      state.leesCurrentQuestions = questions;
+      state.leesSelectedAnswers = {};
+      leesTextPanel.classList.remove("hidden");
+      leesSplitWrap.classList.remove("single-col");
+      mainContainer.classList.add("wide");
+      leesRoundBanner.textContent = `Ronde 1 (Hele tekst): Lees de tekst en beantwoord alle ${questions.length} vragen.`;
+      renderLeesQuestionsBatch(questions, 1);
+      updateLeesActionButton(questions.length, "Antwoorden controleren");
+      leesActionBtn.onclick = () => submitLeesRound1();
+    }
+
+    async function submitLeesRound1() {
+      leesError.textContent = "";
+      leesActionBtn.disabled = true;
+      leesActionBtn.textContent = "Controleren...";
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      try {
+        const res = await fetch("/api/lees-ronde1", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            sessionToken: state.leesSessionToken,
+            answers: state.leesSelectedAnswers,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          leesError.textContent = data.error || "Fout bij controleren.";
+          updateLeesActionButton(state.leesCurrentQuestions.length, "Antwoorden controleren");
+          return;
+        }
+        if (data.sessionToken) state.leesSessionToken = data.sessionToken;
+        if (data.alleGoed) {
+          finishLeesExercise(data.eersteKeerGoed, data.totaalVragen);
+          return;
+        }
+        setupLeesRound2(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
+      } catch (err) {
+        leesError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        updateLeesActionButton(state.leesCurrentQuestions.length, "Antwoorden controleren");
+      }
+    }
+
+    function setupLeesRound2(wrongQuestions, scoreRonde1, total) {
+      state.leesRound = 2;
+      state.leesCurrentQuestions = wrongQuestions;
+      state.leesSelectedAnswers = {};
+
+      leesTextPanel.classList.add("hidden");
+      leesSplitWrap.classList.add("single-col");
+      mainContainer.classList.remove("wide");
+
+      leesRoundBanner.innerHTML = `<strong>Ronde 2 (De alinea):</strong> Je had ${scoreRonde1} van de ${total} vragen in 1x goed. Bekijk bij de overgebleven ${wrongQuestions.length} vraag/vragen alleen de relevante alinea en kies opnieuw!`;
+      renderLeesQuestionsBatch(wrongQuestions, 2);
+      updateLeesActionButton(wrongQuestions.length, "Ronde 2 controleren");
+      leesActionBtn.onclick = () => submitLeesRound2();
+      leesRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function submitLeesRound2() {
+      leesError.textContent = "";
+      leesActionBtn.disabled = true;
+      leesActionBtn.textContent = "Ronde 2 controleren...";
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      try {
+        const res = await fetch("/api/lees-ronde2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            sessionToken: state.leesSessionToken,
+            answers: state.leesSelectedAnswers,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          leesError.textContent = data.error || "Fout bij controleren.";
+          updateLeesActionButton(state.leesCurrentQuestions.length, "Ronde 2 controleren");
+          return;
+        }
+        if (data.sessionToken) state.leesSessionToken = data.sessionToken;
+        if (data.alleGoed) {
+          finishLeesExercise(data.eersteKeerGoed, data.totaalVragen);
+          return;
+        }
+        setupLeesRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
+      } catch (err) {
+        leesError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        updateLeesActionButton(state.leesCurrentQuestions.length, "Ronde 2 controleren");
+      }
+    }
+
+    function setupLeesRound3(stillWrongQuestions, scoreRonde1, total) {
+      state.leesRound = 3;
+      state.leesCurrentQuestions = stillWrongQuestions;
+      state.leesSelectedAnswers = {};
+
+      leesRoundBanner.innerHTML = `<strong>Ronde 3 (Alleen de zin):</strong> Nog niet helemaal goed. Kijk nu bij de laatste ${stillWrongQuestions.length} vraag/vragen naar de exacte kernzin en kies opnieuw.`;
+      renderLeesQuestionsBatch(stillWrongQuestions, 3);
+      updateLeesActionButton(stillWrongQuestions.length, "Ronde 3 controleren");
+      leesActionBtn.onclick = () => submitLeesRound3();
+      leesRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function submitLeesRound3() {
+      leesError.textContent = "";
+      leesActionBtn.disabled = true;
+      leesActionBtn.textContent = "Ronde 3 controleren...";
+      const duurSeconden = Math.round((Date.now() - state.chatStartTime) / 1000);
+
+      try {
+        const res = await fetch("/api/lees-ronde3", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            school: SCHOOL_SLUG,
+            sessionToken: state.leesSessionToken,
+            answers: state.leesSelectedAnswers,
+            duurSeconden,
+            weggeklikt: state.leaveCount
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          leesError.textContent = data.error || "Fout bij controleren.";
+          updateLeesActionButton(state.leesCurrentQuestions.length, "Ronde 3 controleren");
+          return;
+        }
+        if (data.sessionToken) state.leesSessionToken = data.sessionToken;
+
+        const letters = ["A", "B", "C", "D"];
+        Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
+          const card = document.getElementById(`leesCard_${qId}`);
+          if (!card) return;
+          const badge = card.querySelector(".luister-q-badge");
+          const allBtns = Array.from(card.querySelectorAll(".luister-opt-btn"));
+          allBtns.forEach((b) => b.disabled = true);
+
+          if (resInfo.goed) {
+            card.classList.add("q-done-good");
+            if (badge) { badge.className = "badge badge-good luister-q-badge"; badge.textContent = "✓ Goed na de kernzin"; }
+          } else {
+            card.classList.add("q-done-fail");
+            if (badge) { badge.className = "badge badge-low luister-q-badge"; badge.textContent = "Fout"; }
+            const correctBtn = allBtns[Number(resInfo.correctOptionIndex)];
+            if (correctBtn) correctBtn.classList.add("opt-correct");
+            const expBox = document.createElement("div");
+            expBox.className = "luister-explanation-box fade-in";
+            expBox.innerHTML = `<strong>Juiste antwoord: ${letters[Number(resInfo.correctOptionIndex)] || ""}.</strong> ${escapeHtml(resInfo.explanation || "")}`;
+            card.appendChild(expBox);
+          }
+        });
+
+        finishLeesExercise(data.eersteKeerGoed, data.totaalVragen);
+      } catch (err) {
+        leesError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
+        updateLeesActionButton(state.leesCurrentQuestions.length, "Ronde 3 controleren");
+      }
+    }
+
+    function renderLeesQuestionsBatch(questions, roundNum) {
+      leesQuestionsList.innerHTML = "";
+      const letters = ["A", "B", "C", "D"];
+
+      questions.forEach((q) => {
+        const card = document.createElement("div");
+        card.className = "luister-q-card fade-in";
+        card.id = `leesCard_${q.id}`;
+
+        let hintHtml = "";
+        if (roundNum === 2 && Array.isArray(q.hintParagraphs) && q.hintParagraphs.length > 0) {
+          const alineaHtml = q.hintParagraphs.map((p) => `<div class="luister-line">${escapeHtml(p.text)}</div>`).join("");
+          hintHtml = `
+            <div class="luister-hint-section luister-hint-text">
+              <div><strong>&#128269; Relevante alinea voor deze vraag:</strong></div>
+              ${alineaHtml}
+            </div>
+          `;
+        } else if (roundNum === 3 && q.hintSentence) {
+          hintHtml = `
+            <div class="luister-hint-section luister-hint-audio">
+              <div><strong>&#127919; De exacte kernzin:</strong></div>
+              <div class="lees-hint-sentence">${escapeHtml(q.hintSentence)}</div>
+            </div>
+          `;
+        }
+
+        // Bewust GEEN weggestreepte opties: in alle rondes alle 4 keuzes fris aanbieden
+        const optsHtml = (q.options || []).map((opt, oIdx) => `
+          <button type="button" class="luister-opt-btn" data-opt-idx="${oIdx}">
+            <span class="luister-opt-letter">${letters[oIdx] || oIdx + 1})</span>
+            <span>${escapeHtml(opt)}</span>
+          </button>
+        `).join("");
+
+        card.innerHTML = `
+          <div class="luister-q-head">
+            <span class="luister-q-num">Vraag ${q.id}</span>
+            <span class="badge badge-neutral luister-q-badge">Nog niet ingevuld</span>
+          </div>
+          <div class="luister-q-text">${escapeHtml(q.question)}</div>
+          ${hintHtml}
+          <div class="luister-options">${optsHtml}</div>
+        `;
+
+        const badge = card.querySelector(".luister-q-badge");
+        const optBtns = card.querySelectorAll(".luister-opt-btn");
+        optBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            optBtns.forEach((b) => b.classList.remove("opt-selected"));
+            btn.classList.add("opt-selected");
+            state.leesSelectedAnswers[q.id] = Number(btn.dataset.optIdx);
+            if (badge) { badge.className = "badge badge-neutral luister-q-badge"; badge.textContent = "Gekozen"; }
+            updateLeesActionButton(questions.length, roundNum === 1 ? "Antwoorden controleren" : `Ronde ${roundNum} controleren`);
+          });
+        });
+
+        leesQuestionsList.appendChild(card);
+      });
+    }
+
+    function finishLeesExercise(score1eKeer, total) {
+      state.isRoundFinished = true;
+      leesActionBtn.classList.add("hidden");
+      leesFinishedText.textContent = `✓ Leesoefening afgerond! Je officiële score: ${score1eKeer} van de ${total} vragen in 1x goed.`;
+      leesFinishedBar.classList.remove("hidden");
+      leesFinishedBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    leesBackBtn.addEventListener("click", () => showMenu());
+    leesFinishedNewBtn.addEventListener("click", () => showMenu());
+
+    // =========================================================================
+    // CHAT (WOORDJES & GRAMMATICA)
+    // =========================================================================
     function openChatView(title, subtitle, firstAiReply) {
       stopDashAutoRefresh();
       hideAllViews();
@@ -1978,7 +2393,7 @@
             const menuJaarNum = extractYearNum(j.naam);
             if (klasJaarNum && menuJaarNum && menuJaarNum !== klasJaarNum) return;
             (j.periodes || []).forEach((p) => {
-              if (p.grammatica || p.woordjes || p.luistervaardigheid) periodeSet.add(p.naam);
+              if (p.grammatica || p.woordjes || p.luistervaardigheid || p.leesvaardigheid) periodeSet.add(p.naam);
             });
           });
         });
@@ -2036,6 +2451,7 @@
               if (p.grammatica) beschikbaarOnderdelen.add("Grammatica");
               if (p.woordjes) beschikbaarOnderdelen.add("Woordjes");
               if (p.luistervaardigheid) beschikbaarOnderdelen.add("Luistervaardigheid");
+              if (p.leesvaardigheid) beschikbaarOnderdelen.add("Leesvaardigheid");
             });
           });
         });
@@ -2044,12 +2460,12 @@
         if (!studentCodesInClass.has(s.code)) return;
         if (state.dashVak !== "ALLE" && s.vak.toLowerCase() !== state.dashVak.toLowerCase()) return;
         if (s.periode.toLowerCase() !== state.dashPeriode.toLowerCase()) return;
-        if (["Grammatica", "Woordjes", "Luistervaardigheid"].includes(s.onderdeel)) {
+        if (["Grammatica", "Woordjes", "Luistervaardigheid", "Leesvaardigheid"].includes(s.onderdeel)) {
           beschikbaarOnderdelen.add(s.onderdeel);
         }
       });
 
-      const onderdelen = ["Grammatica", "Woordjes", "Luistervaardigheid"].filter((o) => beschikbaarOnderdelen.has(o));
+      const onderdelen = ["Grammatica", "Woordjes", "Luistervaardigheid", "Leesvaardigheid"].filter((o) => beschikbaarOnderdelen.has(o));
       if (onderdelen.length === 0) onderdelen.push("Grammatica", "Woordjes");
 
       dashOnderdeelRow.classList.remove("hidden");
@@ -2074,6 +2490,8 @@
         ? "4. Kies hoofdstuk"
         : state.dashOnderdeel === "Luistervaardigheid"
         ? "4. Kies luisterles"
+        : state.dashOnderdeel === "Leesvaardigheid"
+        ? "4. Kies leestekst"
         : "4. Kies onderwerp";
       dashOnderwerpLabel.textContent = `${prefix} (${state.dashPeriode})`;
       dashOnderwerpRow.classList.remove("hidden");
@@ -2096,6 +2514,9 @@
               }
               if (state.dashOnderdeel === "Luistervaardigheid" && p.luistervaardigheid) {
                 (p.luistervaardigheid.lessen || []).forEach((l) => { ondSet.add(l.naam); state.dashPeriodTopicSet.add(l.naam.toLowerCase()); });
+              }
+              if (state.dashOnderdeel === "Leesvaardigheid" && p.leesvaardigheid) {
+                (p.leesvaardigheid.lessen || []).forEach((l) => { ondSet.add(l.naam); state.dashPeriodTopicSet.add(l.naam.toLowerCase()); });
               }
             });
           });
@@ -2243,6 +2664,10 @@
       } else if (state.dashOnderdeel === "Luistervaardigheid") {
         dashLeftPanelTitle.innerHTML = `<span>Welke feedbackstappen waren nodig?</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
         dashLastColHeader.textContent = "Nodige hulpstappen";
+        renderStepsChart(matchingSessions);
+      } else if (state.dashOnderdeel === "Leesvaardigheid") {
+        dashLeftPanelTitle.innerHTML = `<span>Leesdiagnose: waar liepen leerlingen vast?</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
+        dashLastColHeader.textContent = "Leesdiagnose";
         renderStepsChart(matchingSessions);
       } else {
         dashLeftPanelTitle.innerHTML = `<span>Wat vinden leerlingen moeilijk? (Stappen)</span><span class="dash-meta" style="font-weight:500;">Tik of hover voor namen</span>`;
@@ -2667,6 +3092,7 @@
         grammatica: periodFiltered.filter((s) => s.onderdeel === "Grammatica").length,
         woordjes: periodFiltered.filter((s) => s.onderdeel === "Woordjes").length,
         luistervaardigheid: periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid").length,
+        leesvaardigheid: periodFiltered.filter((s) => s.onderdeel === "Leesvaardigheid").length,
         unfinished: periodFiltered.filter((s) => s.status === "bezig").length
       };
 
@@ -2675,6 +3101,7 @@
         { key: "grammatica", label: `Grammatica (${dCounts.grammatica})`, count: dCounts.grammatica },
         { key: "woordjes", label: `Woordjes (${dCounts.woordjes})`, count: dCounts.woordjes },
         { key: "luistervaardigheid", label: `Luistervaardigheid (${dCounts.luistervaardigheid})`, count: dCounts.luistervaardigheid },
+        { key: "leesvaardigheid", label: `Leesvaardigheid (${dCounts.leesvaardigheid})`, count: dCounts.leesvaardigheid },
         { key: "unfinished", label: `⏸️ Niet afgemaakt (${dCounts.unfinished})`, count: dCounts.unfinished }
       ];
 
@@ -2687,6 +3114,7 @@
       if (state.detailFilter === "grammatica") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Grammatica");
       else if (state.detailFilter === "woordjes") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Woordjes");
       else if (state.detailFilter === "luistervaardigheid") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Luistervaardigheid");
+      else if (state.detailFilter === "leesvaardigheid") visibleSessions = periodFiltered.filter((s) => s.onderdeel === "Leesvaardigheid");
       else if (state.detailFilter === "unfinished") visibleSessions = periodFiltered.filter((s) => s.status === "bezig");
 
       const newestFirst = [...visibleSessions].sort((a, b) => {
@@ -2726,6 +3154,8 @@
           ? "Hulp bij woordjes:"
           : ses.onderdeel === "Luistervaardigheid"
           ? "Hulp bij luisteren:"
+          : ses.onderdeel === "Leesvaardigheid"
+          ? "Leesdiagnose:"
           : "Vastgelopen bij stappen:";
 
         return `
@@ -2787,3 +3217,4 @@
   </script>
 </body>
 </html>
+
