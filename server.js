@@ -200,6 +200,10 @@ function buildLiveBezigTekst(state) {
     const afgerond = state.afgerond ? "Afgerond" : `Ronde ${state.huidigeRonde || 1}`;
     return `Luistervaardigheid: ${state.onderwerpenStr} (${afgerond} · 1x goed: ${state.eersteKeerGoed}/${state.items.length})`;
   }
+  if (state.mode === "leesvaardigheid") {
+    const afgerond = state.afgerond ? "Afgerond" : `Ronde ${state.huidigeRonde || 1}`;
+    return `Leesvaardigheid: ${state.onderwerpenStr} (${afgerond} · 1x goed: ${state.eersteKeerGoed}/${state.items.length})`;
+  }
   const label = state.mode === "grammatica" ? "Grammatica" : "Woordjes";
   if (state.inHerhaalronde) {
     return `${label}: ${state.onderwerpenStr} (Herhaalronde ${state.herhaalIndex + 1}/${state.fouteItems.length} · goed: ${state.eersteKeerGoed})`;
@@ -842,11 +846,14 @@ function buildCompactStateToken(state) {
     richting: state.richting,
     lesId: state.lesId || null,
     dialogue: state.dialogue || [],
+    paragraphs: state.paragraphs || [],
     huidigeRonde: state.huidigeRonde || 1,
     ronde1Fouten: state.ronde1Fouten || [],
     ronde2Fouten: state.ronde2Fouten || [],
     goedNaAudioCount: state.goedNaAudioCount || 0,
     goedNaTekstCount: state.goedNaTekstCount || 0,
+    goedNaAlineaCount: state.goedNaAlineaCount || 0,
+    goedNaZinCount: state.goedNaZinCount || 0,
     foutCount: state.foutCount || 0,
     items: state.items,
     stepPlans: state.stepPlans,
@@ -974,6 +981,12 @@ async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
     if (state.goedNaTekstCount) delen.push(`Goed na het zien van de tekst: ${state.goedNaTekstCount}x`);
     if (state.foutCount) delen.push(`Fout: ${state.foutCount}x`);
     stappenTekst = delen.join("; ") || (afgerond ? "Geen fouten" : "");
+  } else if (state.mode === "leesvaardigheid") {
+    const delen = [];
+    if (state.goedNaAlineaCount) delen.push(`Goed na de alinea: ${state.goedNaAlineaCount}x`);
+    if (state.goedNaZinCount) delen.push(`Goed na de kernzin: ${state.goedNaZinCount}x`);
+    if (state.foutCount) delen.push(`Fout: ${state.foutCount}x`);
+    stappenTekst = delen.join("; ") || (afgerond ? "Geen fouten" : "");
   } else {
     stappenTekst = formatStappenFout(state.stappenFout) || (afgerond ? "Geen fouten" : "");
   }
@@ -985,6 +998,8 @@ async function updateLogboekSessie(state, fallbackSeconden, afgerond = false) {
   let actieTekst = "";
   if (state.mode === "luistervaardigheid") {
     actieTekst = afgerond ? "Luistervaardigheid afgerond" : "Luistervaardigheid bezig";
+  } else if (state.mode === "leesvaardigheid") {
+    actieTekst = afgerond ? "Leesvaardigheid afgerond" : "Leesvaardigheid bezig";
   } else if (state.mode === "grammatica") {
     actieTekst = afgerond ? "Grammatica afgerond" : "Grammatica bezig";
   } else {
@@ -1038,11 +1053,15 @@ async function getMenuData(school, forceRefresh = false) {
     return cached.data;
   }
 
-  const [woordRows, gramRows, luisterRows] = await Promise.all([
+  const [woordRows, gramRows, luisterRows, leesRows] = await Promise.all([
     fetchAllRows("woordjes", school, "id", true).catch(() => []),
     fetchAllRows("grammatica", school, "id", true).catch(() => []),
     fetchAllRows("luistervaardigheid", school, "id", true).catch((e) => {
       console.error("Fout bij ophalen luistervaardigheid:", e.message);
+      return [];
+    }),
+    fetchAllRows("leesvaardigheid", school, "id", true).catch((e) => {
+      console.error("Fout bij ophalen leesvaardigheid:", e.message);
       return [];
     })
   ]);
@@ -1071,7 +1090,8 @@ async function getMenuData(school, forceRefresh = false) {
         naam: periodeNaam,
         woordjes: null,
         grammatica: null,
-        luistervaardigheid: null
+        luistervaardigheid: null,
+        leesvaardigheid: null
       };
       jaarObj.periodesOrder.push(periodeKey);
     }
@@ -1147,6 +1167,34 @@ async function getMenuData(school, forceRefresh = false) {
     });
   });
 
+  leesRows.forEach((r) => {
+    if (!isActief(r.actief)) return;
+    const vakNaam = String(r.vak || "Spaans").trim();
+    const jaar = String(r.leerjaar || "").trim();
+    const periodesLijst = splitPeriodes(r.periode);
+    const titel = String(r.titel || "").trim();
+
+    const lData = parseLessonData(r.lesson_data);
+    const vragen = Array.isArray(lData.questions) ? lData.questions : [];
+    if (!vakNaam || !jaar || periodesLijst.length === 0 || !titel || vragen.length === 0) return;
+
+    periodesLijst.forEach((periode) => {
+      const pObj = ensurePath(vakNaam, jaar, periode);
+      if (!pObj.leesvaardigheid) pObj.leesvaardigheid = { map: {}, order: [] };
+      const lKey = String(r.id);
+      if (!pObj.leesvaardigheid.map[lKey]) {
+        pObj.leesvaardigheid.map[lKey] = {
+          id: r.id,
+          slug: r.slug,
+          naam: titel,
+          cefr: String(r.cefr_level || "").trim(),
+          aantalVragen: vragen.length
+        };
+        pObj.leesvaardigheid.order.push(lKey);
+      }
+    });
+  });
+
   const vakken = vakkenOrder.map((vk) => {
     const v = vakkenMap[vk];
     const sortedJarenKeys = [...v.jarenOrder].sort((a, b) =>
@@ -1173,6 +1221,9 @@ async function getMenuData(school, forceRefresh = false) {
                 : null,
               luistervaardigheid: p.luistervaardigheid
                 ? { lessen: p.luistervaardigheid.order.map((lk) => p.luistervaardigheid.map[lk]) }
+                : null,
+              leesvaardigheid: p.leesvaardigheid
+                ? { lessen: p.leesvaardigheid.order.map((lk) => p.leesvaardigheid.map[lk]) }
                 : null
             };
           })
@@ -1861,6 +1912,7 @@ app.post("/api/dashboard", async (req, res) => {
       const tsMs = new Date(r.created_at).getTime();
       const isWoordjes = actieLow.includes("woordjes");
       const isLuister = actieLow.includes("luister");
+      const isLees = actieLow.includes("lees");
       let richting = "";
       if (isWoordjes) {
         if (actieLow.includes("doel-nl")) richting = "DOEL-NL";
@@ -1874,7 +1926,13 @@ app.post("/api/dashboard", async (req, res) => {
         timestampMs: tsMs,
         code: r.code,
         naam: r.naam,
-        onderdeel: isWoordjes ? "Woordjes" : isLuister ? "Luistervaardigheid" : "Grammatica",
+        onderdeel: isWoordjes
+          ? "Woordjes"
+          : isLuister
+          ? "Luistervaardigheid"
+          : isLees
+          ? "Leesvaardigheid"
+          : "Grammatica",
         richting,
         vak: r.vak || "-",
         jaar: r.leerjaar || "-",
@@ -2308,7 +2366,6 @@ app.post("/api/start-luistervaardigheid", async (req, res) => {
   }
 });
 
-// RONDE 1: Leerling levert alle 5 antwoorden in 1x in (Officiële Cito-score!)
 app.post("/api/luister-ronde1", async (req, res) => {
   try {
     const data = req.body;
@@ -2399,7 +2456,6 @@ app.post("/api/luister-ronde1", async (req, res) => {
   }
 });
 
-// RONDE 2: Leerling levert alle foute vragen opnieuw in met audiofragment
 app.post("/api/luister-ronde2", async (req, res) => {
   try {
     const data = req.body;
@@ -2490,7 +2546,6 @@ app.post("/api/luister-ronde2", async (req, res) => {
   }
 });
 
-// RONDE 3: Leerling levert overgebleven vragen in met tekststeun -> afsluiting met uitleg!
 app.post("/api/luister-ronde3", async (req, res) => {
   try {
     const data = req.body;
@@ -2541,6 +2596,362 @@ app.post("/api/luister-ronde3", async (req, res) => {
     });
   } catch (err) {
     console.error("Ronde 3 fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// BATCHED LEESVAARDIGHEID: RONDE 1 (HELE TEKST) -> RONDE 2 (ALINEA) -> RONDE 3 (KERNZIN) -> UITLEG
+// ============================================================================
+app.post("/api/start-leesvaardigheid", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const check = await controleerEnTelAiLimiet(school, data.code, false);
+    if (!check.toegestaan) return res.status(403).json({ ok: false, error: check.error });
+
+    const lesId = Number(data.lesId);
+    if (!lesId) {
+      return res.json({ ok: false, error: "Geen geldige leesles gekozen." });
+    }
+
+    const { data: rawLes, error } = await supabase
+      .from("leesvaardigheid")
+      .select("*")
+      .eq("school", school)
+      .eq("id", lesId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!rawLes || !isActief(rawLes.actief)) {
+      return res.json({ ok: false, error: "Deze leesles is niet gevonden of niet actief." });
+    }
+
+    const lessonData = parseLessonData(rawLes.lesson_data);
+    const paragraphs = Array.isArray(lessonData.paragraphs)
+      ? lessonData.paragraphs.map((p) => ({
+          id: String(p.id || ""),
+          text: String(p.text || "")
+        }))
+      : [];
+
+    const questions = Array.isArray(lessonData.questions) ? lessonData.questions : [];
+    if (paragraphs.length === 0 || questions.length === 0) {
+      return res.json({ ok: false, error: "Er staan nog geen alinea's of vragen in deze leesles." });
+    }
+
+    const logId = await schrijfNaarLogboek({
+      school,
+      code: data.code,
+      naam: data.naam,
+      actie: "Leesvaardigheid bezig",
+      vak: rawLes.vak || data.vak,
+      jaar: rawLes.leerjaar || data.jaar,
+      periode: data.periode || rawLes.periode || "-",
+      onderwerpen: rawLes.titel,
+      score: `0/${questions.length}`,
+      tijdsduur: "0 sec",
+      weggeklikt: 0
+    });
+
+    const state = {
+      sessionId: crypto.randomUUID(),
+      logId,
+      school,
+      code: String(data.code || "").trim(),
+      naam: data.naam || "Leerling",
+      vak: rawLes.vak || data.vak,
+      jaar: rawLes.leerjaar || data.jaar,
+      periode: data.periode || rawLes.periode || "-",
+      onderwerpenStr: rawLes.titel,
+      mode: "leesvaardigheid",
+      richting: "",
+      lesId: rawLes.id,
+      paragraphs,
+      items: questions,
+      huidigeRonde: 1,
+      ronde1Fouten: [],
+      ronde2Fouten: [],
+      goedNaAlineaCount: 0,
+      goedNaZinCount: 0,
+      foutCount: 0,
+      eersteKeerGoed: 0,
+      fouteItems: [],
+      stappenFout: {},
+      afgerond: false,
+      startTijd: Date.now(),
+      weggeklikt: 0
+    };
+
+    saveSession(state);
+    await markStudentActive(school, data.code, buildLiveBezigTekst(state));
+
+    const veiligeVragen = questions.map((q) => ({
+      id: q.id,
+      question: q.question,
+      options: q.options
+    }));
+
+    return res.json({
+      ok: true,
+      sessionId: state.sessionId,
+      sessionToken: buildCompactStateToken(state),
+      titel: rawLes.titel,
+      cefr: rawLes.cefr_level || "",
+      paragraphs,
+      questions: veiligeVragen
+    });
+  } catch (err) {
+    console.error("Start leesvaardigheid fout:", err);
+    return res.status(500).json({ ok: false, error: "Kon de leesles niet starten: " + err.message });
+  }
+});
+
+// RONDE 1: Hele tekst -> alle vragen in 1x nakijken -> officiële score
+app.post("/api/lees-ronde1", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "leesvaardigheid" || state.school !== school) {
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
+    }
+
+    if (typeof data.weggeklikt === "number") {
+      state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
+    }
+
+    const answers = data.answers || {};
+    state.eersteKeerGoed = 0;
+    state.ronde1Fouten = [];
+    state.fouteItems = [];
+
+    const resultaten = {};
+    for (const q of state.items) {
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = { goed: isGoed };
+
+      if (isGoed) {
+        state.eersteKeerGoed += 1;
+      } else {
+        state.ronde1Fouten.push(q.id);
+        const gekozenTekst =
+          gekozenIdx >= 0 && Array.isArray(q.options) && q.options[gekozenIdx]
+            ? q.options[gekozenIdx]
+            : "Geen antwoord";
+        state.fouteItems.push({
+          id: q.id,
+          vraag: `Vraag ${q.id}: ${q.question}`,
+          eersteFout: gekozenTekst
+        });
+      }
+    }
+
+    state.huidigeRonde = 2;
+
+    if (state.ronde1Fouten.length === 0) {
+      state.afgerond = true;
+      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+      await updateLogboekSessie(state, data.duurSeconden, true);
+      saveSession(state);
+
+      return res.json({
+        ok: true,
+        alleGoed: true,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        resultaten,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+    await updateLogboekSessie(state, data.duurSeconden, false);
+    saveSession(state);
+
+    const fouteVragenMetAlinea = state.ronde1Fouten.map((id) => {
+      const q = state.items.find((item) => item.id === id);
+      const hintIds = Array.isArray(q.hint_paragraph_ids) ? q.hint_paragraph_ids.map(String) : [];
+      const hintParagraphs = hintIds
+        .map((pid) => (state.paragraphs || []).find((p) => String(p.id) === pid))
+        .filter(Boolean);
+
+      return {
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        hintParagraphs
+      };
+    });
+
+    return res.json({
+      ok: true,
+      alleGoed: false,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      resultaten,
+      fouteVragen: fouteVragenMetAlinea,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Lees ronde 1 fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// RONDE 2: Alleen de alinea -> overgebleven foute vragen nakijken
+app.post("/api/lees-ronde2", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "leesvaardigheid" || state.school !== school) {
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
+    }
+
+    if (typeof data.weggeklikt === "number") {
+      state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
+    }
+
+    const answers = data.answers || {};
+    state.ronde2Fouten = [];
+    state.goedNaAlineaCount = 0;
+
+    const resultaten = {};
+    for (const qId of state.ronde1Fouten) {
+      const q = state.items.find((item) => item.id === qId);
+      if (!q) continue;
+
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = { goed: isGoed };
+
+      if (isGoed) {
+        state.goedNaAlineaCount += 1;
+      } else {
+        state.ronde2Fouten.push(q.id);
+      }
+    }
+
+    state.huidigeRonde = 3;
+
+    if (state.ronde2Fouten.length === 0) {
+      state.afgerond = true;
+      await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+      await updateLogboekSessie(state, data.duurSeconden, true);
+      saveSession(state);
+
+      return res.json({
+        ok: true,
+        alleGoed: true,
+        eersteKeerGoed: state.eersteKeerGoed,
+        totaalVragen: state.items.length,
+        resultaten,
+        sessionToken: buildCompactStateToken(state)
+      });
+    }
+
+    await markStudentActive(state.school, state.code, buildLiveBezigTekst(state));
+    await updateLogboekSessie(state, data.duurSeconden, false);
+    saveSession(state);
+
+    const fouteVragenMetZin = state.ronde2Fouten.map((id) => {
+      const q = state.items.find((item) => item.id === id);
+      let hintSentence = String(
+        q.highlight_snippet ||
+        (Array.isArray(q.highlight_snippets) ? q.highlight_snippets.join(" ") : "")
+      ).trim();
+
+      if (!hintSentence && Array.isArray(q.hint_paragraph_ids) && q.hint_paragraph_ids.length > 0) {
+        const p = (state.paragraphs || []).find((pr) => String(pr.id) === String(q.hint_paragraph_ids[0]));
+        if (p) hintSentence = p.text;
+      }
+
+      return {
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        hintSentence
+      };
+    });
+
+    return res.json({
+      ok: true,
+      alleGoed: false,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      resultaten,
+      fouteVragen: fouteVragenMetZin,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Lees ronde 2 fout:", err);
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// RONDE 3: Alleen de kernzin -> afsluiting met goede antwoord + uitleg
+app.post("/api/lees-ronde3", async (req, res) => {
+  try {
+    const data = req.body;
+    const school = normalizeSchool(data.school);
+    const state = loadSession(data);
+
+    if (!state || state.mode !== "leesvaardigheid" || state.school !== school) {
+      return res.json({ ok: false, error: "Sessie verlopen. Kies opnieuw een oefening." });
+    }
+
+    if (typeof data.weggeklikt === "number") {
+      state.weggeklikt = Math.max(state.weggeklikt || 0, data.weggeklikt);
+    }
+
+    const answers = data.answers || {};
+    state.goedNaZinCount = 0;
+    state.foutCount = 0;
+
+    const resultaten = {};
+    for (const qId of state.ronde2Fouten) {
+      const q = state.items.find((item) => item.id === qId);
+      if (!q) continue;
+
+      const rawKeuze = answers[q.id];
+      const heeftGekozen = rawKeuze !== undefined && rawKeuze !== null && rawKeuze !== "";
+      const gekozenIdx = heeftGekozen ? Number(rawKeuze) : -1;
+      const isGoed = Number.isInteger(gekozenIdx) && gekozenIdx >= 0 && gekozenIdx === Number(q.correct_option_index);
+      resultaten[q.id] = {
+        goed: isGoed,
+        correctOptionIndex: q.correct_option_index,
+        explanation: q.explanation || ""
+      };
+
+      if (isGoed) {
+        state.goedNaZinCount += 1;
+      } else {
+        state.foutCount += 1;
+      }
+    }
+
+    state.afgerond = true;
+    await markStudentActive(state.school, state.code, "Net afgerond: " + (state.onderwerpenStr || "-"));
+    await updateLogboekSessie(state, data.duurSeconden, true);
+    saveSession(state);
+
+    return res.json({
+      ok: true,
+      eersteKeerGoed: state.eersteKeerGoed,
+      totaalVragen: state.items.length,
+      resultaten,
+      sessionToken: buildCompactStateToken(state)
+    });
+  } catch (err) {
+    console.error("Lees ronde 3 fout:", err);
     return res.status(500).json({ ok: false, error: err.message });
   }
 });
