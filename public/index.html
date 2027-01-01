@@ -1541,7 +1541,7 @@
       luisterRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    async function submitLuisterRound2() {
+  async function submitLuisterRound2() {
       luisterError.textContent = "";
       luisterActionBtn.disabled = true;
       luisterActionBtn.textContent = "Ronde 2 controleren...";
@@ -1566,23 +1566,33 @@
           return;
         }
         if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
+
+        const ronde2Totaal = state.luisterCurrentQuestions.length;
+        const goedInRonde2 = Object.values(data.resultaten || {}).filter((r) => r.goed).length;
+
         if (data.alleGoed) {
+          luisterRoundBanner.innerHTML = `<strong>Ronde 2 afgerond:</strong> Netjes! Je had alle ${ronde2Totaal} overgebleven ${ronde2Totaal === 1 ? "vraag" : "vragen"} goed na het herhalen van het fragment.`;
           finishLuisterExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
-        setupLuisterRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
+        setupLuisterRound3(data.fouteVragen, goedInRonde2, ronde2Totaal);
       } catch (err) {
         luisterError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
         updateLuisterActionButton(state.luisterCurrentQuestions.length, "Ronde 2 controleren");
       }
     }
 
-    function setupLuisterRound3(stillWrongQuestions, scoreRonde1, total) {
+    function setupLuisterRound3(stillWrongQuestions, goedInRonde2, ronde2Totaal) {
       state.luisterRound = 3;
       state.luisterCurrentQuestions = stillWrongQuestions;
       state.luisterSelectedAnswers = {};
 
-      luisterRoundBanner.innerHTML = `<strong>Ronde 3 (Tekststeun):</strong> Bijna! Lees bij de laatste ${stillWrongQuestions.length} vraag/vragen het tekstfragment mee en kies je definitieve antwoord.`;
+      const aantalOver = stillWrongQuestions.length;
+      const r2Tekst = goedInRonde2 > 0
+        ? `Goed zo! Je had er ${goedInRonde2} van de ${ronde2Totaal} goed na het herhalen van het fragment.`
+        : `Helaas, er was er geen één goed na het herhalen van het fragment.`;
+
+      luisterRoundBanner.innerHTML = `<strong>Ronde 3 (Tekststeun):</strong> ${r2Tekst} Lees nu bij de laatste ${aantalOver} ${aantalOver === 1 ? "vraag" : "vragen"} het tekstfragment mee en kies je definitieve antwoord.`;
       renderQuestionsBatch(stillWrongQuestions, 3);
       updateLuisterActionButton(stillWrongQuestions.length, "Ronde 3 controleren");
       luisterActionBtn.onclick = () => submitLuisterRound3();
@@ -1614,6 +1624,10 @@
           return;
         }
         if (data.sessionToken) state.luisterSessionToken = data.sessionToken;
+
+        const r3Totaal = state.luisterCurrentQuestions.length;
+        const r3Goed = Object.values(data.resultaten || {}).filter((r) => r.goed).length;
+        luisterRoundBanner.innerHTML = `<strong>Ronde 3 afgerond:</strong> Je had er ${r3Goed} van de ${r3Totaal} goed met de tekststeun.`;
 
         const letters = ["A", "B", "C", "D"];
         Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
@@ -1866,7 +1880,7 @@
       leesRoundBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    async function submitLeesRound2() {
+   async function submitLeesRound2() {
       leesError.textContent = "";
       leesActionBtn.disabled = true;
       leesActionBtn.textContent = "Ronde 2 controleren...";
@@ -1891,23 +1905,33 @@
           return;
         }
         if (data.sessionToken) state.leesSessionToken = data.sessionToken;
+
+        const ronde2Totaal = state.leesCurrentQuestions.length;
+        const goedInRonde2 = Object.values(data.resultaten || {}).filter((r) => r.goed).length;
+
         if (data.alleGoed) {
+          leesRoundBanner.innerHTML = `<strong>Ronde 2 afgerond:</strong> Netjes! Je had alle ${ronde2Totaal} overgebleven ${ronde2Totaal === 1 ? "vraag" : "vragen"} goed met alleen de alinea.`;
           finishLeesExercise(data.eersteKeerGoed, data.totaalVragen);
           return;
         }
-        setupLeesRound3(data.fouteVragen, data.eersteKeerGoed, data.totaalVragen);
+        setupLeesRound3(data.fouteVragen, goedInRonde2, ronde2Totaal);
       } catch (err) {
         leesError.textContent = "Verbinding mislukt. Probeer opnieuw te controleren.";
         updateLeesActionButton(state.leesCurrentQuestions.length, "Ronde 2 controleren");
       }
     }
 
-    function setupLeesRound3(stillWrongQuestions, scoreRonde1, total) {
+    function setupLeesRound3(stillWrongQuestions, goedInRonde2, ronde2Totaal) {
       state.leesRound = 3;
       state.leesCurrentQuestions = stillWrongQuestions;
       state.leesSelectedAnswers = {};
 
-      leesRoundBanner.innerHTML = `<strong>Ronde 3 (Alleen de zin):</strong> Nog niet helemaal goed. Kijk nu bij de laatste ${stillWrongQuestions.length} vraag/vragen naar de exacte kernzin en kies opnieuw.`;
+      const aantalOver = stillWrongQuestions.length;
+      const r2Tekst = goedInRonde2 > 0
+        ? `Goed zo! Je had er ${goedInRonde2} van de ${ronde2Totaal} goed met alleen de alinea.`
+        : `Helaas, er was er geen één goed met alleen de alinea.`;
+
+      leesRoundBanner.innerHTML = `<strong>Ronde 3 (Alleen de zin):</strong> ${r2Tekst} Kijk nu bij de laatste ${aantalOver} ${aantalOver === 1 ? "vraag" : "vragen"} naar de exacte kernzin en kies opnieuw.`;
       renderLeesQuestionsBatch(stillWrongQuestions, 3);
       updateLeesActionButton(stillWrongQuestions.length, "Ronde 3 controleren");
       leesActionBtn.onclick = () => submitLeesRound3();
@@ -1939,6 +1963,10 @@
           return;
         }
         if (data.sessionToken) state.leesSessionToken = data.sessionToken;
+
+        const r3Totaal = state.leesCurrentQuestions.length;
+        const r3Goed = Object.values(data.resultaten || {}).filter((r) => r.goed).length;
+        leesRoundBanner.innerHTML = `<strong>Ronde 3 afgerond:</strong> Je had er ${r3Goed} van de ${r3Totaal} goed met alleen de kernzin.`;
 
         const letters = ["A", "B", "C", "D"];
         Object.entries(data.resultaten || {}).forEach(([qId, resInfo]) => {
