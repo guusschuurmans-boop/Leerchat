@@ -2697,7 +2697,7 @@
         if (avgLast > avgFirst && avgFirst > 0) {
           const pctGain = Math.round(((avgLast - avgFirst) / avgFirst) * 100);
           kpiScore.innerHTML = `${firstStr} &rarr; ${lastStr} <span style="font-size:0.95rem; color:#166534; font-weight:700;">(+${pctGain}%)</span>`;
-          kpiScoreSub.textContent = `Gem. cijfer 1e &rarr; laatste poging (+${pctGain}% leerwinst)`;
+          kpiScoreSub.textContent = `Gem. cijfer 1e → laatste poging (+${pctGain}% leerwinst)`;
         } else {
           kpiScore.textContent = lastStr;
           kpiScoreSub.textContent = `Gemiddeld cijfer van de klas`;
