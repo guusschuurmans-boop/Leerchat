@@ -2732,6 +2732,83 @@
       renderStudentTable(classStudents, sessionsByStudent, latestBezigByStudent);
     }
 
+    function renderTopWordsPanel(sessions) {
+      const wordMap = {};
+      sessions.forEach((ses) => {
+        const studentName = ses.naam || ses.code || "Onbekend";
+        parseQuestionMistakes(ses.vragenFout).forEach((raw) => {
+          const parts = raw.split("->");
+          const wLabel = parts[0].trim();
+          let fout = parts[1] ? parts[1].replace(/^fout:\s*/i, "").replace(/^"|"$/g, "").trim() : "";
+          if (fout.length > 28) fout = fout.slice(0, 26) + "...";
+
+          const key = wLabel.toLowerCase();
+          if (!wordMap[key]) wordMap[key] = { label: wLabel, count: 0, fouteAntwoorden: {} };
+          wordMap[key].count += 1;
+
+          const foutKey = fout.toLowerCase() || "fout";
+          if (!wordMap[key].fouteAntwoorden[foutKey]) {
+            wordMap[key].fouteAntwoorden[foutKey] = { label: fout || "Onjuist", count: 0, namen: [] };
+          }
+          wordMap[key].fouteAntwoorden[foutKey].count += 1;
+          wordMap[key].fouteAntwoorden[foutKey].namen.push(studentName);
+        });
+      });
+
+      const topWords = Object.values(wordMap).sort((a, b) => b.count - a.count).slice(0, 5);
+
+      if (topWords.length === 0) {
+        dashLeftPanelBody.innerHTML = `<div class="empty-note">Nog geen foute woordjes geregistreerd voor deze selectie.</div>`;
+        return;
+      }
+
+      const maxCount = Math.max(...topWords.map((w) => w.count), 1);
+      dashLeftPanelBody.innerHTML = topWords.map((w) => {
+        const sortedFouten = Object.values(w.fouteAntwoorden).sort((a, b) => b.count - a.count);
+        const top3 = sortedFouten.slice(0, 3);
+        const restCount = sortedFouten.slice(3).reduce((s, r) => s + r.count, 0);
+
+        let tooltipLines = top3.map((fa) =>
+          `<div>&bull; "<strong>${escapeHtml(fa.label)}</strong>" &ndash; ${fa.count}&times; (${escapeHtml(fa.namen.slice(0, 3).join(", "))}${fa.namen.length > 3 ? "..." : ""})</div>`
+        ).join("");
+        if (restCount > 0) {
+          tooltipLines += `<div style="margin-top:3px; opacity:0.8;">+ ${restCount} overige antwoorden</div>`;
+        }
+
+        const pct = Math.round((w.count / maxCount) * 100);
+        return `
+          <div class="bar-item interactive">
+            <div class="bar-label-row">
+              <span style="flex:1; min-width:0;">${escapeHtml(w.label)}</span>
+              <span style="white-space:nowrap;">${w.count}&times; fout</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${Math.max(8, pct)}%"></div>
+            </div>
+            <div class="step-tooltip">
+              <div class="step-tooltip-title">Ingevulde fouten (${w.count}&times;)</div>
+              ${tooltipLines}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      dashLeftPanelBody.querySelectorAll(".bar-item.interactive").forEach((bar) => {
+        bar.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const wasOpen = bar.classList.contains("open");
+          dashLeftPanelBody.querySelectorAll(".bar-item.open").forEach((el) => el.classList.remove("open"));
+          if (!wasOpen) bar.classList.add("open");
+        });
+      });
+    }
+
+    function renderSkillDiagnosisPanel(sessions, onderdeelNaam) {
+      // Gebruikt dezelfde stap- en vragenanalyse als Grammatica voor Luister- en Leesvaardigheid
+      renderStepsChart(sessions);
+    }
+
+
     function renderStepsChart(sessions) {
       const stepMap = {};
       sessions.forEach((ses) => {
